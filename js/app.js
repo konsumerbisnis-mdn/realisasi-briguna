@@ -29,6 +29,8 @@
   const S = { route: "", seg: "rm", view: "inR", tgl: "", master: null, set: null, rows: {}, ovr: {}, today: "", who: ls.get("rr.who") || "",
     draft: null, dirty: false, capEdited: false, token: ss.get("rr.tok"), admUser: ss.get("rr.usr") || "", gseg: "rm", kseg: "rm", db: {}, dbF: null, note: "" };
   const isAdmin = () => !!S.token;
+  // tamu hanya melihat menu input; rekap & lainnya khusus admin
+  const viewKeys = () => Object.keys(VIEWS).filter(v => isAdmin() || /^in[RP]$/.test(v));
   const todayLocal = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const jen = () => (S.view.endsWith("P") ? "P" : "R");
   // tanggal tiap jenis: pilihan admin di header > tanggal dari Pengaturan > hari ini
@@ -103,7 +105,7 @@
   /* ---------------- navigasi ---------------- */
   function drawNav() {
     const r = S.route, seg = /^(rm|mt)/.test(r) ? r.slice(0, 2) : "";
-    const segLinks = s => Object.keys(VIEWS).map(v => `<a href="#${s}-${v}" class="${r === s + "-" + v ? "on" : ""}">${VIEWS[v]}</a>`).join("");
+    const segLinks = s => viewKeys().map(v => `<a href="#${s}-${v}" class="${r === s + "-" + v ? "on" : ""}">${VIEWS[v]}</a>`).join("");
     let h = `<a href="#" class="${!r ? "on" : ""}"><span class="dot">${ICO.home}</span>Beranda</a>
       <a href="#rm-inR" class="${seg === "rm" ? "on" : ""}"><span class="dot">${ICO.rm}</span>RM Briguna Ritel</a>${seg === "rm" ? `<div class="sub">${segLinks("rm")}</div>` : ""}
       <a href="#mt-inR" class="${seg === "mt" ? "on" : ""}"><span class="dot">${ICO.mt}</span>Mantri Briguna Mikro</a>${seg === "mt" ? `<div class="sub">${segLinks("mt")}</div>` : ""}`;
@@ -131,6 +133,7 @@
     if (/^(adm|db-(rm|mt)-[RP]|kelola|atur)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
     const [seg, v] = h.split("-");
     if (seg !== "rm" && seg !== "mt") { location.hash = ""; return; }
+    if (VIEWS[v] && !isAdmin() && !/^in[RP]$/.test(v)) { location.hash = seg + "-inR"; return; }
     S.seg = seg; S.view = VIEWS[v] ? v : "inR"; viewSeg();
   }
   window.addEventListener("hashchange", route);
@@ -186,13 +189,13 @@
         <a class="tile" href="#rm-inR">${ICO.rm}<b>RM Briguna Ritel</b><small>Karya · Pra-Purna · Purna</small><span class="go">${ICO.arrow}</span></a>
         <a class="tile mk" href="#mt-inR">${ICO.mt}<b>Mantri Briguna Mikro</b><small>per unit kerja</small><span class="go">${ICO.arrow}</span></a>
       </div>
-      <div class="quick">${["rm", "mt"].map(s => Object.keys(VIEWS).map(v => `<a href="#${s}-${v}"><span class="sq">${ICO[s]}</span>${VIEWS[v]} · ${SEGN[s].s}</a>`).join("")).join("")}
+      <div class="quick">${["rm", "mt"].map(s => viewKeys().map(v => `<a href="#${s}-${v}"><span class="sq">${ICO[s]}</span>${VIEWS[v]} · ${SEGN[s].s}</a>`).join("")).join("")}
       ${isAdmin() ? `${dbQuick()}<a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a>` : ""}</div>`;
   }
 
   /* ---------------- halaman segmen ---------------- */
   async function viewSeg() {
-    const N = SEGN[S.seg], tabs = Object.keys(VIEWS).map(v => `<a href="#${S.seg}-${v}" class="${v === S.view ? "on" : ""}">${VIEWS[v]}</a>`).join("");
+    const N = SEGN[S.seg], tabs = viewKeys().map(v => `<a href="#${S.seg}-${v}" class="${v === S.view ? "on" : ""}">${VIEWS[v]}</a>`).join("");
     hero({ kicker: N.t, h1: VIEWS[S.view], sub: S.tgl ? fmtT(S.tgl) : "", tabs, date: true });
     document.title = VIEWS[S.view] + " · " + N.t;
     $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
