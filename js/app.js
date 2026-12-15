@@ -8,7 +8,7 @@
   const fm = v => (v ? nf.format(v) : "-");
   const PR = ["Karya", "Pra-Purna", "Purna"], JN = ["Baru", "Suplesi"], JG = ["4", "5", "6", "7", "BBAP", "-"];
   const SEGN = { rm: { t: "RM Briguna Ritel", o: "RM", s: "Ritel" }, mt: { t: "Mantri Briguna Mikro", o: "Mantri", s: "Mikro" } };
-  const VIEWS = { inR: "Input Realisasi", inP: "Input Rencana Realisasi", rkR: "Rekap Realisasi", rkP: "Rekap Rencana Realisasi" };
+  const VIEWS = { inR: "Input Realisasi", inP: "Input Rencana Realisasi", rkR: "Rekap Realisasi", rkP: "Rekap Rencana Realisasi", gagal: "Rekap Alasan Gagal Realisasi" };
   const ICO = {
     home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
     rm: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
@@ -30,7 +30,7 @@
     draft: null, dirty: false, capEdited: false, token: ss.get("rr.tok"), admUser: ss.get("rr.usr") || "", gseg: "rm", kseg: "rm", db: {}, dbF: null, note: "" };
   const isAdmin = () => !!S.token;
   const todayLocal = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-  const jen = () => (S.view.endsWith("R") ? "R" : "P");
+  const jen = () => (S.view.endsWith("P") ? "P" : "R");
   // tanggal tiap jenis: pilihan admin di header > tanggal dari Pengaturan > hari ini
   const tglFor = j => (isAdmin() && S.ovr[j]) || ((S.set && S.set.tgl_input) || {})[j] || S.today || todayLocal();
   const fmtT = t => { const [y, m, d] = t.split("-"); return new Date(+y, m - 1, +d).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
@@ -125,7 +125,7 @@
   function route() {
     const h = location.hash.replace("#", "");
     if (h === "keluar") { logout(); return; }
-    flush(); S.route = h; msgbar(""); drawNav(); window.scrollTo(0, 0);
+    flush(); S.route = h; if (!/^(rm|mt)-in[RP]$/.test(h)) S.ovr = {}; msgbar(""); drawNav(); window.scrollTo(0, 0);
     if (!h) return viewHome();
     if (h === "login") return viewLogin();
     if (/^(adm|db-(rm|mt)-[RP]|kelola|atur)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
@@ -134,7 +134,35 @@
     S.seg = seg; S.view = VIEWS[v] ? v : "inR"; viewSeg();
   }
   window.addEventListener("hashchange", route);
-  $("#tgl").onchange = e => { if (!e.target.value || !isAdmin()) return; flush(); S.ovr[jen()] = S.tgl = e.target.value; S.capEdited = false; route(); };
+  // tanggal yang dipilih admin di header disimpan ke server dan berlaku untuk semua pengguna
+  let dt = 0;
+  $("#tgl").onchange = e => {
+    const v = e.target.value, j = jen();
+    clearTimeout(dt);
+    if (!isAdmin() || !v || v < "2020-01-01") return;   // abaikan tahun yang belum selesai diketik
+    dt = setTimeout(async () => {
+      try {
+        flush(); while (AS.busy) await new Promise(r => setTimeout(r, 200));
+        await ensureInit();
+        const cur = (S.set && S.set.tgl_input) || {};
+        const res = await api("adminSet", { key: "tgl_input", value: { R: cur.R || "", P: cur.P || "", [j]: v } });
+        S.set = res.set; delete S.ovr[j]; S.capEdited = false;
+        toast(`Tanggal ${j === "R" ? "realisasi" : "rencana realisasi"} untuk semua pengguna: ${fmtS(v)}`);
+      } catch (x) { toast(x.message); }
+      route();
+    }, 900);
+  };
+  // halaman yang sedang terbuka ikut tanggal baru dari admin (dicek berkala dan saat dibuka lagi)
+  async function syncDate() {
+    if (document.hidden || !S.master || S.dirty || AS.busy || !/^(rm|mt)-/.test(S.route)) return;
+    try {
+      const j = await api("init"), sig = (s, t) => JSON.stringify([(s || {}).tgl_input || {}, t]);
+      if (sig(j.set, j.today) === sig(S.set, S.today) || S.dirty || AS.busy) return;
+      S.set = j.set || {}; S.master = j.master; S.today = j.today; S.rows = {}; S.capEdited = false; route(); toast("Tanggal input diperbarui.");
+    } catch {}
+  }
+  setInterval(syncDate, 120000);
+  document.addEventListener("visibilitychange", syncDate);
 
   /* ---------------- refresh: ambil ulang data dari server tanpa memuat ulang halaman ---------------- */
   $("#refreshBtn").onclick = async e => {
@@ -170,7 +198,7 @@
     $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
     try { await ensureInit(); S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); await loadRows(); msgbar(S.note); }
     catch (e) { msgbar(e.message); $("#content").innerHTML = ""; return; }
-    if (S.view.startsWith("in")) viewInput(); else viewRekap();
+    if (S.view.startsWith("in")) viewInput(); else if (S.view === "gagal") viewGagal(); else viewRekap();
   }
 
   /* ---------- input (tersimpan otomatis) ---------- */
@@ -375,18 +403,40 @@
     $("#jpg").onclick = () => busy($("#jpg"), async () => { const { blob, name } = await makeJpg(); await dl(blob, name); toast("Gambar diunduh."); });
     $("#share").onclick = () => busy($("#share"), shareWa);
   }
+  /* ---------- rekap alasan gagal realisasi (yang mengisi Nihil) ---------- */
+  function gagalData() {
+    const P = Object.fromEntries(agg("P").map(x => [x.p.id, x]));
+    return agg("R").filter(a => a.e && a.e.nihil).map(a => ({ ...a, plan: P[a.p.id] }))
+      .sort((a, b) => a.p.k.localeCompare(b.p.k) || String(a.p.u || "").localeCompare(String(b.p.u || "")) || a.p.n.localeCompare(b.p.n));
+  }
+  function gagalHTML(L) {
+    const mt = S.seg === "mt";
+    const row = (a, i) => { const r = a.plan, none = !r.e || r.e.nihil;
+      return `<tr><td class="n">${i + 1}</td><td>${esc(a.p.k)}${mt && a.p.u ? " / " + esc(a.p.u) : ""}</td><td class="nm">${esc(a.p.n)}</td><td class="n tgt">${none ? "-" : r.td}</td><td class="n tgt">${none ? (r.e ? "Nihil" : "-") : fm(r.to)}</td><td class="why">${esc(a.e.ket || "-")}</td></tr>`; };
+    const td = L.reduce((t, a) => t + a.plan.td, 0), to = L.reduce((t, a) => t + a.plan.to, 0);
+    return `<table class="rk"><thead><tr><th rowspan="2">No</th><th rowspan="2">Kanca${mt ? "/Unit" : ""}</th><th rowspan="2" class="nm">Nama ${SEGN[S.seg].o}</th><th class="g-tgt" colspan="2">Rencana Real</th><th rowspan="2">Alasan/Keterangan</th></tr><tr><th class="g-tgt">Deb</th><th class="g-tgt">OS</th></tr></thead><tbody>${
+      L.length ? L.map(row).join("") + `<tr class="all"><td></td><td colspan="2">TOTAL · ${L.length} ${SEGN[S.seg].o}</td><td class="n">${td || "-"}</td><td class="n">${fm(to)}</td><td></td></tr>` : `<tr><td colspan="6">Belum ada yang mengisi Nihil pada tanggal ini.</td></tr>`}</tbody></table>`;
+  }
+  function viewGagal() {
+    const L = gagalData();
+    $("#content").innerHTML = `<div class="sec"><div class="acts"><button class="pill" id="jpg" type="button"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Unduh JPG</button></div>
+      <div class="scroll">${gagalHTML(L)}</div><p class="note">Berisi ${SEGN[S.seg].o} yang mengisi Nihil pada Input Realisasi ${esc(fmtS(S.tgl))}. OS dalam Rp juta.</p></div>`;
+    $("#jpg").onclick = () => busy($("#jpg"), async () => { const { blob, name } = await makeJpg(); await dl(blob, name); toast("Gambar diunduh."); });
+  }
+
   let h2i = null;
   const loadH2I = () => h2i || (h2i = new Promise((res, rej) => { if (window.htmlToImage) return res(); const s = document.createElement("script"); s.src = C.H2I; s.onload = res; s.onerror = () => { h2i = null; rej(new Error("Pembuat gambar gagal dimuat. Periksa internet.")); }; document.head.appendChild(s); }));
   async function makeJpg() {
     await loadH2I();
     const A = rekapData(), host = $("#exportHost"), N = SEGN[S.seg], isR = S.view === "rkR";
-    host.innerHTML = `<div class="xp"><div class="bar"></div><h1>${isR ? "Realisasi" : "Rencana Realisasi"} ${esc(N.t)}</h1><p>${esc(fmtT(S.tgl))} · update ${esc(jam())} WIB · satuan Rp juta</p>${tableHTML(A)}<div class="foot">${isR ? "Gap = realisasi − rencana realisasi." : "Gap = rencana − guidance."} Diurutkan dari total OS terbesar.</div></div>`;
+    const gagal = S.view === "gagal";
+    host.innerHTML = gagal ? `<div class="xp"><div class="bar"></div><h1>Alasan Gagal Realisasi ${esc(N.t)}</h1><p>${esc(fmtT(S.tgl))} · update ${esc(jam())} WIB · satuan Rp juta</p>${gagalHTML(gagalData())}</div>` : `<div class="xp"><div class="bar"></div><h1>${isR ? "Realisasi" : "Rencana Realisasi"} ${esc(N.t)}</h1><p>${esc(fmtT(S.tgl))} · update ${esc(jam())} WIB · satuan Rp juta</p>${tableHTML(A)}<div class="foot">${isR ? "Gap = realisasi − rencana realisasi." : "Gap = rencana − guidance."} Diurutkan dari total OS terbesar.</div></div>`;
     const node = host.firstElementChild, w = node.scrollWidth, h = node.scrollHeight;
     const pr = Math.max(0.6, Math.min(2, Math.sqrt(15e6 / (w * h))));
     const cv = await window.htmlToImage.toCanvas(node, { pixelRatio: pr, backgroundColor: "#ffffff", width: w, height: h, skipFonts: true });
     host.innerHTML = "";
     const blob = await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), "image/jpeg", 0.92));
-    return { blob, name: `${isR ? "realisasi" : "rencana-realisasi"}-${S.seg === "rm" ? "rm-ritel" : "mantri-mikro"}-${S.tgl}.jpg` };
+    return { blob, name: `${gagal ? "alasan-gagal" : isR ? "realisasi" : "rencana-realisasi"}-${S.seg === "rm" ? "rm-ritel" : "mantri-mikro"}-${S.tgl}.jpg` };
   }
   async function dl(blob, name) {
     if (window.SAVE_OVERRIDE) return window.SAVE_OVERRIDE(blob, name);
@@ -543,7 +593,7 @@
     S.gp = { ...(s.guidance_person || {}) };
     const ti = s.tgl_input || {};
     $("#content").innerHTML = `
-      <div class="sec"><h2>Tanggal input</h2><p class="note">Tanggal yang dipakai semua RM/Mantri. Kosongkan agar otomatis mengikuti hari ini.</p>
+      <div class="sec"><h2>Tanggal input</h2><p class="note">Tanggal yang tampil untuk semua pengguna (bisa juga diganti dari kolom tanggal di atas halaman). Kosongkan agar otomatis mengikuti hari ini.</p>
         <div class="grid2"><label class="fld">Tanggal realisasi<input type="date" id="tR" value="${esc(ti.R || "")}"></label><label class="fld">Tanggal rencana realisasi<input type="date" id="tP" value="${esc(ti.P || "")}"></label></div>
         <button class="pill pri" id="tSave" type="button">Simpan tanggal</button> <span class="note" id="tMsg"></span></div>
       <div class="sec"><h2>Guidance (Rp juta)</h2><p class="note">Guidance bawaan berlaku untuk semua orang; isi per orang bila berbeda (kosong = pakai bawaan).</p>

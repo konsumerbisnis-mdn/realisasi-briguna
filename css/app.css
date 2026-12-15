@@ -159,6 +159,7 @@ table.rk{--line:#cfd6e0;--mut:#4a5568;--ink:#111827;--good:#0a6e39;--bad:#c00000
 .rk tbody tr.grp td{background:#215c98;color:#fff;font-weight:800}
 .rk tbody tr.sub td{background:#d6e4f5;font-weight:800}
 .rk tbody tr.all td{background:#163d66;color:#fff;font-weight:900}
+.rk td.why{white-space:normal;min-width:220px;max-width:420px}
 .rk td.neg{color:var(--bad);font-weight:700}.rk td.pos{font-weight:700}
 .rk .tag{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;padding:0 6px;border-radius:999px;background:var(--warnbg);color:var(--warn)}
 .rk .tag.b{background:#e5e7eb;color:var(--mut)}
