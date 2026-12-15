@@ -26,10 +26,13 @@
   };
   const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
   const ss = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
-  const S = { route: "", seg: "rm", view: "inR", tgl: "", master: null, set: null, rows: {}, kc: ls.get("rr.kc") || "", unit: ls.get("rr.unit") || "", who: ls.get("rr.who") || "",
+  const S = { route: "", seg: "rm", view: "inR", tgl: "", master: null, set: null, rows: {}, ovr: {}, today: "", who: ls.get("rr.who") || "",
     draft: null, dirty: false, capEdited: false, token: ss.get("rr.tok"), admUser: ss.get("rr.usr") || "", gseg: "rm", kseg: "rm", db: {}, dbF: null, note: "" };
   const isAdmin = () => !!S.token;
   const todayLocal = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const jen = () => (S.view.endsWith("R") ? "R" : "P");
+  // tanggal tiap jenis: pilihan admin di header > tanggal dari Pengaturan > hari ini
+  const tglFor = j => (isAdmin() && S.ovr[j]) || ((S.set && S.set.tgl_input) || {})[j] || S.today || todayLocal();
   const fmtT = t => { const [y, m, d] = t.split("-"); return new Date(+y, m - 1, +d).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
   const fmtS = t => { const [y, m, d] = String(t).split("-"); return d ? `${+d}/${+m}/${y.slice(2)}` : t; };
   const jam = () => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
@@ -41,6 +44,11 @@
   function themeLabel() { const d = curTheme() === "dark"; $("#themeBtn span").textContent = d ? "Mode terang" : "Mode gelap"; }
   const toggleTheme = () => { const t = curTheme() === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; ls.set("rr.theme", t); themeLabel(); };
   $("#themeBtn").onclick = toggleTheme; $("#themeBtn2").onclick = toggleTheme; themeLabel();
+
+  /* ---------------- sidebar (PC) ---------------- */
+  const setSide = hide => { $(".shell").classList.toggle("noside", hide); $("#sideBtn").setAttribute("aria-expanded", !hide); ls.set("rr.side", hide ? "0" : null); };
+  $("#sideBtn").onclick = () => setSide(!$(".shell").classList.contains("noside"));
+  setSide(ls.get("rr.side") === "0");
 
   /* ---------------- API ---------------- */
   async function api(action, data = {}, retry = true) {
@@ -71,7 +79,8 @@
     if (S.master && !force) return;
     const j = await api("init");
     S.master = j.master; S.set = j.set || {}; S.note = j.note || "";
-    if (!S.tgl) S.tgl = j.today || todayLocal();
+    S.today = j.today || todayLocal();
+    S.tgl = tglFor(jen());
     if (!$("#insL").options.length) fetch("instansi.json").then(r => r.json()).then(L => { $("#insL").innerHTML = L.map(x => `<option value="${esc(x)}">`).join(""); }).catch(() => {});
   }
   async function loadRows(force) {
@@ -109,7 +118,7 @@
   }
   function hero({ kicker = "", h1 = "", sub = "", tabs = "", date = false, back = true }) {
     $("#kicker").textContent = kicker; $("#h1").textContent = h1; $("#sub").textContent = sub;
-    $("#tabs").innerHTML = tabs; $("#tabs").hidden = !tabs; $("#dateL").hidden = !date; $("#backBtn").hidden = !back;
+    $("#tabs").innerHTML = tabs; $("#tabs").hidden = !tabs; $("#dateL").hidden = !date; $("#tgl").disabled = !isAdmin(); $("#dateL").title = isAdmin() ? "" : "Tanggal hanya dapat diubah admin"; $("#backBtn").hidden = !back;
     $("#crumb").textContent = S.admUser && isAdmin() ? "Admin · " + S.admUser : "Briguna · RO Medan";
     if (date && S.tgl) $("#tgl").value = S.tgl;
   }
@@ -125,7 +134,7 @@
     S.seg = seg; S.view = VIEWS[v] ? v : "inR"; viewSeg();
   }
   window.addEventListener("hashchange", route);
-  $("#tgl").onchange = e => { if (!e.target.value) return; flush(); S.tgl = e.target.value; S.capEdited = false; route(); };
+  $("#tgl").onchange = e => { if (!e.target.value || !isAdmin()) return; flush(); S.ovr[jen()] = S.tgl = e.target.value; S.capEdited = false; route(); };
 
   /* ---------------- refresh: ambil ulang data dari server tanpa memuat ulang halaman ---------------- */
   $("#refreshBtn").onclick = async e => {
@@ -159,7 +168,7 @@
     hero({ kicker: N.t, h1: VIEWS[S.view], sub: S.tgl ? fmtT(S.tgl) : "", tabs, date: true });
     document.title = VIEWS[S.view] + " · " + N.t;
     $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
-    try { await ensureInit(); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); await loadRows(); msgbar(S.note); }
+    try { await ensureInit(); S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); await loadRows(); msgbar(S.note); }
     catch (e) { msgbar(e.message); $("#content").innerHTML = ""; return; }
     if (S.view.startsWith("in")) viewInput(); else viewRekap();
   }
@@ -173,8 +182,9 @@
   function viewInput() {
     const mt = S.seg === "mt", j = curJ();
     $("#content").innerHTML = `
-      <div class="sec pick"><label>Kantor cabang<select id="kc"></select></label>${mt ? '<label>Unit<select id="unit"></select></label>' : ""}<label>Nama ${SEGN[S.seg].o}<select id="who"></select></label></div>
+      <div class="sec pick"><label>Nama ${SEGN[S.seg].o}<select id="who"></select></label><p class="whoinfo" id="whoInfo"></p></div>
       <div class="sec"><div class="sech"><h2>${j === "R" ? "Realisasi" : "Rencana realisasi"} ${esc(fmtT(S.tgl))}</h2><span class="autohint"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Setiap perubahan tersimpan otomatis</span></div>
+        ${j === "R" ? '<div class="plan" id="plan"></div>' : ""}
         <label class="nihil"><input type="checkbox" id="nihil"><span>Nihil <small>— tidak ada ${j === "R" ? "realisasi" : "rencana realisasi"}</small></span></label>
         <div id="debs"></div>
         <button class="pill" id="add" type="button">+ Tambah debitur</button>
@@ -184,22 +194,28 @@
     fillPick(); bindInput(); renderStatus();
   }
   function fillPick() {
-    const P = people(), mt = S.seg === "mt", kcs = [...new Set(P.map(p => p.k))].sort();
-    if (!kcs.includes(S.kc)) S.kc = kcs[0] || "";
-    $("#kc").innerHTML = kcs.map(k => `<option ${k === S.kc ? "selected" : ""}>${esc(k)}</option>`).join("");
-    let Q = P.filter(p => p.k === S.kc);
-    if (mt) { const us = [...new Set(Q.map(p => p.u))].sort(); if (!us.includes(S.unit)) S.unit = us[0] || ""; $("#unit").innerHTML = us.map(u => `<option ${u === S.unit ? "selected" : ""}>${esc(u)}</option>`).join(""); Q = Q.filter(p => p.u === S.unit); }
-    if (!Q.some(p => p.id === S.who)) S.who = Q[0] ? Q[0].id : "";
-    $("#who").innerHTML = Q.map(p => `<option value="${esc(p.id)}" ${p.id === S.who ? "selected" : ""}>${esc(p.n)}${p.j && p.j !== "-" ? " · JG " + esc(p.j) : ""}</option>`).join("");
+    const P = people().slice().sort((a, b) => a.n.localeCompare(b.n));
+    if (!P.some(p => p.id === S.who)) S.who = P[0] ? P[0].id : "";
+    $("#who").innerHTML = P.map(p => `<option value="${esc(p.id)}" ${p.id === S.who ? "selected" : ""}>${esc(p.n)} — ${esc(p.k.replace(/^KC /, ""))}</option>`).join("");
     loadDraft();
+  }
+  function whoInfo() {
+    const p = people().find(x => x.id === S.who);
+    $("#whoInfo").textContent = p ? [p.k, p.u, p.j && p.j !== "-" ? "JG " + p.j : ""].filter(Boolean).join(" · ") : "";
   }
   function loadDraft() {
     const e = ent(curJ(), S.who), pend = S.drafts[dKey()];
     S.draft = pend ? pend.d : e ? { nihil: e.nihil, ket: e.ket || "", rows: e.rows.map(r => ({ ...r })) } : { nihil: false, ket: "", rows: [] };
     if (!S.draft.nihil && !S.draft.rows.length) S.draft.rows.push(blank());
-    S.dirty = !!pend; drawDraft();
+    S.dirty = !!pend; drawDraft(); whoInfo(); planInfo();
     if (pend) { const v = check(S.draft); setSt(v.err ? "invalid" : "pending", v.err); if (!v.err) queueSave(true); }
     else setSt(e ? "ok" : "empty", e ? `${e.at ? String(e.at).slice(11, 16) + " · " : ""}${e.by || ""}` : "");
+  }
+  function planInfo() {   // sekilas rencana realisasi orang ini pada tanggal yang sama (hanya di input realisasi)
+    const el = $("#plan"); if (!el) return;
+    const e = ent("P", S.who), rs = e && !e.nihil ? e.rows : [];
+    el.innerHTML = `<b>Rencana realisasi ${esc(fmtS(S.tgl))}:</b> ` + (!e ? "belum diisi." : e.nihil ? `Nihil${e.ket ? " — " + esc(e.ket) : ""}` :
+      `${rs.length} debitur · Rp ${nf.format(rs.reduce((t, r) => t + r.os, 0))} jt<ul>${rs.map(r => `<li>${esc(r.n || "(tanpa nama)")} · ${esc(r.prod)} ${esc(r.jn)} · Rp ${nf.format(r.os)} jt</li>`).join("")}</ul>`);
   }
   function drawDraft() {
     const D = S.draft, off = D.nihil ? "disabled" : "";
@@ -216,7 +232,7 @@
     sumDraft();
   }
   function sumDraft() { const D = S.draft, rs = D.nihil ? [] : D.rows.filter(r => +r.os > 0); $("#sum").innerHTML = D.nihil ? "<b>Nihil</b>" : `${rs.length} debitur · <b>Rp ${nf.format(rs.reduce((t, r) => t + +r.os, 0))} jt</b>`; }
-  const remember = () => { ls.set("rr.kc", S.kc); ls.set("rr.unit", S.unit); ls.set("rr.who", S.who); };
+  const remember = () => ls.set("rr.who", S.who);
   // validasi; baris yang benar-benar kosong diabaikan
   function check(D) {
     if (D.nihil) return D.ket.trim() ? { rows: [] } : { err: "Isi keterangan umum agar Nihil tersimpan." };
@@ -273,10 +289,8 @@
     $("#add").onclick = () => { S.draft.rows.push(blank()); drawDraft(); const x = $$("#debs input[data-f=n]"); x[x.length - 1].focus(); };
     $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
     $("#ket").oninput = e => { S.draft.ket = e.target.value; changed(); };
-    $("#kc").onchange = e => { flush(); S.kc = e.target.value; S.unit = ""; S.who = ""; remember(); fillPick(); };
-    if ($("#unit")) $("#unit").onchange = e => { flush(); S.unit = e.target.value; S.who = ""; remember(); fillPick(); };
     $("#who").onchange = e => { flush(); S.who = e.target.value; remember(); loadDraft(); };
-    $("#status").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; flush(); const p = people().find(x => x.id === b.dataset.p); S.kc = p.k; S.unit = p.u || ""; S.who = p.id; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    $("#status").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; flush(); const p = people().find(x => x.id === b.dataset.p); S.who = p.id; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   }
   function renderStatus() {
     const j = curJ(), P = people(), by = {}; let done = 0;
@@ -312,19 +326,21 @@
   }
   function tableHTML(A) {
     const isR = S.view === "rkR", rm = S.seg === "rm", ncol = isR ? 22 : 20;
-    const cellG = v => `<td class="n ${v < 0 ? "neg" : v > 0 ? "pos" : ""}">${v ? nf.format(v) : "-"}</td>`;
-    const tail = isR ? `<th colspan="2" rowspan="2">Total Realisasi</th><th colspan="2" rowspan="2">Rencana Realisasi</th><th colspan="2" rowspan="2">Gap thd Rencana Real</th>`
-      : `<th colspan="2" rowspan="2">Total Rencana Realisasi</th><th rowspan="3">Guidance (OS)</th><th rowspan="3">Gap thd Guidance</th>`;
-    let h = `<table class="rk"><thead><tr><th rowspan="3">No</th><th rowspan="3">Kanca</th><th rowspan="3" class="nm">Nama ${rm ? "RM" : "Mantri"}</th><th rowspan="3">${rm ? "JG RM" : "Unit"}</th>${PR.map(p => `<th colspan="4">${p}</th>`).join("")}${tail}</tr>
-      <tr>${PR.map(() => '<th colspan="2">Baru</th><th colspan="2">Suplesi</th>').join("")}</tr>
-      <tr>${PR.map(() => "<th>Deb</th><th>OS</th>".repeat(2)).join("")}${isR ? "<th>Deb</th><th>OS</th>".repeat(3) : "<th>Deb</th><th>OS</th>"}</tr></thead><tbody>`;
+    const cellG = v => `<td class="n tgt ${v < 0 ? "neg" : v > 0 ? "pos" : ""}">${v ? (v < 0 ? "(" + nf.format(-v) + ")" : nf.format(v)) : "-"}</td>`;
+    const tail = isR ? `<th class="g-tot" colspan="2" rowspan="3">Total Realisasi</th><th class="g-tgt" colspan="2" rowspan="3">Rencana Realisasi</th><th class="g-tgt" colspan="2" rowspan="3">Gap thd Rencana Real</th>`
+      : `<th class="g-tot" colspan="2" rowspan="3">Total Rencana Realisasi</th><th class="g-tgt" rowspan="4">Guidance (OS)</th><th class="g-tgt" rowspan="4">Gap thd Guidance</th>`;
+    const G = ["g-k", "g-pp", "g-p"], du = c => `<th class="${c}">Deb</th><th class="${c}">OS</th>`;
+    let h = `<table class="rk"><thead><tr><th rowspan="4">No</th><th rowspan="4">Kanca</th><th rowspan="4" class="nm">Nama ${rm ? "RM" : "Mantri"}</th><th rowspan="4">${rm ? "JG RM" : "Unit"}</th><th class="g-title" colspan="12">${isR ? "REALISASI" : "RENCANA REALISASI"} ${esc(SEGN[S.seg].t.toUpperCase())} - ${esc(fmtT(S.tgl))}</th>${tail}</tr>
+      <tr>${PR.map((p, i) => `<th class="${G[i]}" colspan="4">${p}</th>`).join("")}</tr>
+      <tr>${G.map(c => `<th class="${c}" colspan="2">Baru</th><th class="${c}" colspan="2">Suplesi</th>`).join("")}</tr>
+      <tr>${G.map(c => du(c).repeat(2)).join("")}${du("g-tot")}${isR ? du("g-tgt").repeat(2) : ""}</tr></thead><tbody>`;
     const prod = v => PR.map(p => JN.map(x => `<td class="n">${v[p + x].d || "-"}</td><td class="n">${fm(v[p + x].o)}</td>`).join("")).join("");
-    const end = a => isR ? `<td class="n">${a.x1 || "-"}</td><td class="n">${fm(a.x2)}</td>${cellG(a.g1)}${cellG(a.g2)}` : `<td class="n">${fm(a.gd)}</td>${cellG(a.g2)}`;
-    const row = (a, i) => `<tr><td class="n">${i}</td><td>${esc(a.p.k)}</td><td class="nm">${esc(a.p.n)}${a.e && a.e.nihil ? `<span class="tag" title="${esc(a.e.ket)}">NIHIL</span>` : ""}${!a.e ? '<span class="tag b">belum isi</span>' : ""}</td><td>${esc(rm ? a.p.j : a.p.u)}</td>${prod(a.v)}<td class="n">${a.td || "-"}</td><td class="n">${fm(a.to)}</td>${end(a)}</tr>`;
+    const end = a => isR ? `<td class="n tgt">${a.x1 || "-"}</td><td class="n tgt">${fm(a.x2)}</td>${cellG(a.g1)}${cellG(a.g2)}` : `<td class="n tgt">${fm(a.gd)}</td>${cellG(a.g2)}`;
+    const row = (a, i) => `<tr><td class="n">${i}</td><td>${esc(a.p.k)}</td><td class="nm">${esc(a.p.n)}${a.e && a.e.nihil ? `<span class="tag" title="${esc(a.e.ket)}">NIHIL</span>` : ""}${!a.e ? '<span class="tag b">belum isi</span>' : ""}</td><td>${esc(rm ? a.p.j : a.p.u)}</td>${prod(a.v)}<td class="n tot">${a.td || "-"}</td><td class="n tot">${fm(a.to)}</td>${end(a)}</tr>`;
     const sum = (L, cls, lab) => {
       const t = { v: {}, td: 0, to: 0, x1: 0, x2: 0, g1: 0, g2: 0, gd: 0 }; PR.forEach(p => JN.forEach(x => (t.v[p + x] = { d: 0, o: 0 })));
       L.forEach(a => { PR.forEach(p => JN.forEach(x => { t.v[p + x].d += a.v[p + x].d; t.v[p + x].o += a.v[p + x].o; })); ["td", "to", "x1", "x2", "g1", "g2", "gd"].forEach(k => (t[k] += a[k] || 0)); });
-      return `<tr class="${cls}"><td></td><td colspan="3" class="nm">${lab} · ${L.length} ${rm ? "RM" : "Mantri"}</td>${prod(t.v)}<td class="n">${t.td || "-"}</td><td class="n">${fm(t.to)}</td>${end(t)}</tr>`;
+      return `<tr class="${cls}"><td></td><td colspan="3" class="nm">${lab} · ${L.length} ${rm ? "RM" : "Mantri"}</td>${prod(t.v)}<td class="n tot">${t.td || "-"}</td><td class="n tot">${fm(t.to)}</td>${end(t)}</tr>`;
     };
     const srt = (a, b) => b.to - a.to || b.td - a.td || a.p.n.localeCompare(b.p.n);
     if (rm) { let i = 0; [["Cabang dengan CBM", A.filter(a => a.cb)], ["Cabang Non CBM", A.filter(a => !a.cb)]].forEach(([lab, L]) => { if (!L.length) return; L.sort(srt); h += `<tr class="grp"><td colspan="${ncol}">${lab}</td></tr>` + L.map(a => row(a, ++i)).join("") + sum(L, "sub", "Subtotal " + lab); }); }
@@ -404,7 +420,7 @@
       catch (x) { er.textContent = x.message; b.disabled = false; b.textContent = "Masuk"; }
     };
   }
-  async function logout() { try { await api("logout"); } catch {} setToken(null, ""); toast("Keluar dari mode admin."); location.hash = ""; }
+  async function logout() { try { await api("logout"); } catch {} setToken(null, ""); S.ovr = {}; toast("Keluar dari mode admin."); location.hash = ""; }
   const dbQuick = () => DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}"><span class="sq">${ICO.db}</span>${l}</a>`).join("");
   function viewAdmHub() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Menu Admin", sub: "Menu tambahan khusus admin." });
@@ -461,7 +477,7 @@
       ${R.length > show.length ? `<p><button class="pill" id="dbMore">Tampilkan ${n0.format(Math.min(300, R.length - show.length))} baris lagi</button></p>` : ""}` : '<p class="note">Tidak ada data pada rentang ini.</p>';
     const m = $("#dbMore"); if (m) m.onclick = () => { S.dbLim += 300; drawDb(); };
     $("#dbT").onclick = e => { const b = e.target.closest("[data-open]"); if (!b) return; const [tgl, pid] = b.dataset.open.split("|"), p = S.master[F.seg].find(x => x.id === pid);
-      S.tgl = tgl; if (p) { S.kc = p.k; S.unit = p.u || ""; S.who = p.id; } location.hash = F.seg + "-" + (F.j === "R" ? "inR" : "inP"); };
+      S.ovr[F.j] = S.tgl = tgl; if (p) { S.who = p.id; } location.hash = F.seg + "-" + (F.j === "R" ? "inR" : "inP"); };
   }
   async function csvDb() {
     const F = S.dbF, R = dbRows(), H = ["tanggal", "jenis", "segmen", "kanca", "unit", "nama", "jg", "nihil", "keterangan_umum", "no", "nama_debitur", "instansi", "produk", "baru_suplesi", "os_nett_juta", "keterangan_debitur", "diinput_oleh", "waktu_input"];
@@ -518,14 +534,18 @@
 
   /* ---------------- admin: pengaturan ---------------- */
   async function viewAtur() {
-    hero({ kicker: "Admin", h1: "Pengaturan", sub: "Guidance, kanca dengan CBM, template caption, kode akses, password." });
+    hero({ kicker: "Admin", h1: "Pengaturan", sub: "Tanggal input, guidance, kanca dengan CBM, template caption, kode akses, password." });
     document.title = "Pengaturan";
     $("#content").innerHTML = '<div class="sec"><p class="note">Memuat…</p></div>';
     try { await ensureInit(true); } catch (e) { msgbar(e.message); return; }
     const s = S.set || {}, gdef = s.guidance_default || { rm: 315, mt: 200 }, cb = new Set(s.cbm || []), kcs = [...new Set(people("rm").map(p => p.k))].sort(), cap = s.caption || {};
     const CL = { real_rm: "Rekap Realisasi · RM Ritel", renc_rm: "Rekap Rencana · RM Ritel", real_mt: "Rekap Realisasi · Mantri Mikro", renc_mt: "Rekap Rencana · Mantri Mikro" };
     S.gp = { ...(s.guidance_person || {}) };
+    const ti = s.tgl_input || {};
     $("#content").innerHTML = `
+      <div class="sec"><h2>Tanggal input</h2><p class="note">Tanggal yang dipakai semua RM/Mantri. Kosongkan agar otomatis mengikuti hari ini.</p>
+        <div class="grid2"><label class="fld">Tanggal realisasi<input type="date" id="tR" value="${esc(ti.R || "")}"></label><label class="fld">Tanggal rencana realisasi<input type="date" id="tP" value="${esc(ti.P || "")}"></label></div>
+        <button class="pill pri" id="tSave" type="button">Simpan tanggal</button> <span class="note" id="tMsg"></span></div>
       <div class="sec"><h2>Guidance (Rp juta)</h2><p class="note">Guidance bawaan berlaku untuk semua orang; isi per orang bila berbeda (kosong = pakai bawaan).</p>
         <div class="grid2"><label class="fld">Bawaan RM Ritel<input type="number" id="gRm" min="0" step="1" inputmode="decimal" value="${gdef.rm}"></label><label class="fld">Bawaan Mantri Mikro<input type="number" id="gMt" min="0" step="1" inputmode="decimal" value="${gdef.mt}"></label></div>
         <div class="segsw"><button type="button" data-gs="rm">RM Ritel</button><button type="button" data-gs="mt">Mantri Mikro</button></div>
@@ -542,6 +562,13 @@
         <div><h2>Ganti password admin</h2><label class="fld">Password lama<input id="pwL" type="password" autocomplete="current-password"></label><label class="fld">Password baru (min. 8 karakter)<input id="pwB" type="password" autocomplete="new-password"></label>
           <button class="pill pri" id="pwSave" type="button">Ganti password</button> <span class="note" id="pwMsg"></span></div></div>`;
     drawG();
+    $("#tSave").onclick = async () => {
+      const v = { R: $("#tR").value, P: $("#tP").value }, m = $("#tMsg");
+      await admSave("tgl_input", v, m);
+      const got = (S.set && S.set.tgl_input) || {};
+      if (m.textContent.startsWith("Tersimpan") && ((got.R || "") !== v.R || (got.P || "") !== v.P)) m.textContent = "Server belum menyimpan tanggal ini — Apps Script perlu diperbarui.";
+      else S.ovr = {};
+    };
     $("#gList").addEventListener("input", e => { const k = e.target.dataset.gp; if (!k) return; const v = e.target.value; if (v === "") delete S.gp[k]; else S.gp[k] = +v; });
     $("#gQ").oninput = drawG; $$("[data-gs]").forEach(b => (b.onclick = () => { S.gseg = b.dataset.gs; drawG(); }));
     $("#gSave").onclick = async () => { await admSave("guidance_default", { rm: +$("#gRm").value || 0, mt: +$("#gMt").value || 0 }, $("#gMsg")); await admSave("guidance_person", S.gp, $("#gMsg")); };

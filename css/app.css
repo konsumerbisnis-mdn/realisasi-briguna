@@ -53,6 +53,12 @@ label.fld>span{color:var(--mut)}
 .sfoot .pill{justify-content:flex-start}
 .main{background:var(--panel);border-radius:var(--r);overflow:hidden;min-height:calc(100dvh - 16px)}
 .bnav{display:none}
+@media(min-width:861px){.shell.noside{grid-template-columns:minmax(0,1fr)}.shell.noside .side{display:none}}
+.whoinfo{margin:0;align-self:end;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--mut)}
+.plan{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--hl);font-size:14px}
+.plan ul{margin:6px 0 0;padding-left:18px}
+.date input:disabled{opacity:1;color:#fff;-webkit-text-fill-color:#fff;cursor:default}
+.date input:disabled::-webkit-calendar-picker-indicator{display:none}
 #refreshBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #refreshBtn:disabled{cursor:default}
 #refreshBtn.spin svg{animation:spin .8s linear infinite}
@@ -132,20 +138,29 @@ label.fld>span{color:var(--mut)}
 .kpi{background:var(--card2);border-radius:8px;padding:12px 14px}.kpi small{display:block;color:var(--mut);font-size:12px;font-weight:700}.kpi b{font-size:22px;font-weight:900}
 .kpi.hl{background:var(--blue);color:#fff}.kpi.hl small{color:#e8f0ff}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
-table.rk{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
-.rk th,.rk td{border-bottom:1px solid var(--line);padding:7px 8px;white-space:nowrap}
-.rk th{color:var(--mut);font-weight:700;text-align:center;font-size:12px;border-right:1px solid var(--line)}
-.rk td{border-right:1px solid var(--line)}
-.rk tbody tr:hover td{background:var(--hover)}
+table.rk{--line:#cfd6e0;--mut:#4a5568;--ink:#111827;--good:#0a6e39;--bad:#c00000;--warn:#8a4b00;--warnbg:#fdeccc;border-collapse:separate;border-spacing:0;width:100%;font-size:13px;background:#fff;color:var(--ink);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.rk th,.rk td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+.rk th{background:#163d66;color:#fff;font-weight:800;text-align:center;font-size:12px}
+.rk th.g-title{background:#163d66;font-size:13px}
+.rk th.g-k{background:#215c98}
+.rk th.g-pp{background:#a6c9ec;color:#0b1b30}
+.rk th.g-p{background:#4a94d8}
+.rk th.g-tot{background:#12355a}
+.rk th.g-tgt{background:#215c98}
+.rk td{background:#fff}
+.rk tbody tr:nth-child(even) td{background:#f2f2f2}
+.rk tbody tr td.tot{background:#ddebf7}
+.rk tbody tr td.tgt{background:#fce4d6}
+.rk tbody tr:hover td{background:#e8f1fc}
 .rk td.n{text-align:right;font-variant-numeric:tabular-nums}
-.rk td.nm{position:sticky;left:0;background:var(--card);z-index:1;white-space:normal;min-width:150px;max-width:200px;font-weight:600}
-.rk th.nm{position:sticky;left:0;z-index:2;background:var(--card)}
-.rk tr.grp td{background:var(--blue);color:#fff;font-weight:800}
-.rk tr.sub td{background:var(--card2);font-weight:800}
-.rk tr.all td{background:var(--hl);font-weight:900}
-.rk td.neg{color:var(--bad);font-weight:800}.rk td.pos{color:var(--good);font-weight:800}
+.rk td.nm{position:sticky;left:0;z-index:1;white-space:normal;min-width:150px;max-width:200px;font-weight:600}
+.rk th.nm{position:sticky;left:0;z-index:2}
+.rk tbody tr.grp td{background:#215c98;color:#fff;font-weight:800}
+.rk tbody tr.sub td{background:#d6e4f5;font-weight:800}
+.rk tbody tr.all td{background:#163d66;color:#fff;font-weight:900}
+.rk td.neg{color:var(--bad);font-weight:700}.rk td.pos{font-weight:700}
 .rk .tag{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;padding:0 6px;border-radius:999px;background:var(--warnbg);color:var(--warn)}
-.rk .tag.b{background:var(--card2);color:var(--mut)}
+.rk .tag.b{background:#e5e7eb;color:var(--mut)}
 
 /* tabel daftar (db & kelola) */
 table.ls{border-collapse:collapse;width:100%;font-size:14px}
@@ -191,6 +206,7 @@ dialog h2{margin:0 0 8px}
   .hero{padding:12px 14px 0;padding-top:calc(12px + env(safe-area-inset-top))}
   .content{padding:4px 12px 30px}.msgbar{margin:0 12px}
   .mob{display:grid}
+  .desk{display:none}
   .date input{width:130px}
   .crumb{min-width:0;overflow:hidden;white-space:nowrap}
   .hero-top:has(#dateL:not([hidden])) .crumb{visibility:hidden}
