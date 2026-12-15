@@ -54,7 +54,8 @@ label.fld>span{color:var(--mut)}
 .main{background:var(--panel);border-radius:var(--r);overflow:hidden;min-height:calc(100dvh - 16px)}
 .bnav{display:none}
 @media(min-width:861px){.shell.noside{grid-template-columns:minmax(0,1fr)}.shell.noside .side{display:none}}
-.whoinfo{margin:0;align-self:end;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--mut)}
+.sec.pick{grid-template-columns:minmax(0,1fr)}
+.whoinfo{margin:0;font-weight:600;color:var(--mut)}
 .plan{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--hl);font-size:14px}
 .plan ul{margin:6px 0 0;padding-left:18px}
 .date input:disabled{opacity:1;color:#fff;-webkit-text-fill-color:#fff;cursor:default}
