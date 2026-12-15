@@ -127,6 +127,18 @@
   window.addEventListener("hashchange", route);
   $("#tgl").onchange = e => { if (!e.target.value) return; flush(); S.tgl = e.target.value; S.capEdited = false; route(); };
 
+  /* ---------------- refresh: ambil ulang data dari server tanpa memuat ulang halaman ---------------- */
+  $("#refreshBtn").onclick = async e => {
+    const b = e.currentTarget; if (b.disabled) return;
+    b.disabled = true; b.classList.add("spin");
+    try {
+      flush(); while (AS.busy) await new Promise(r => setTimeout(r, 200));   // isian yang tertunda disimpan dulu
+      await ensureInit(true);
+      S.rows = {}; S.db = {}; S.capEdited = false; route(); toast("Data diperbarui.");
+    } catch (x) { toast(x.message); }
+    b.disabled = false; b.classList.remove("spin");
+  };
+
   /* ---------------- beranda ---------------- */
   function viewHome() {
     const hr = new Date().getHours(), sal = hr < 11 ? "Selamat pagi" : hr < 15 ? "Selamat siang" : hr < 18 ? "Selamat sore" : "Selamat malam";
