@@ -574,7 +574,7 @@
     }).filter(r => r.ref);
   }
   const bsLocal = () => { try { return JSON.parse(ls.get("rr.bs") || "{}"); } catch { return {}; } };
-  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: "lead", seg: "", kc: "", q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, chain: Promise.resolve() });
+  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: "lead", seg: "", kc: "", q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, chain: Promise.resolve(), hide: (ls.get("rr.bshide") || "").split(",").filter(Boolean) });
   async function bsLoadFill() {
     const B = bsState(), local = bsLocal();
     try {
@@ -610,8 +610,9 @@
         <label>Segmen<select id="bsSeg"><option value="">Semua</option>${["Ritel", "Mikro"].map(v => `<option ${B.f.seg === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label>Kanca<select id="bsKc"></select></label>
         <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, pemrakarsa, unit"></label></div></div>
-      <div class="sec"><div class="scroll" id="bsT"></div></div>`;
+      <div class="sec"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>`;
     const set = (k, v) => { B.f[k] = v; B.lim = 200; bsDraw(); };
+    $("#bsCols").onchange = () => { B.hide = [...document.querySelectorAll("#bsCols input")].filter(x => !x.checked).map(x => x.value); ls.set("rr.bshide", B.hide.join(",") || null); bsDraw(); };
     $("#bsRem").onchange = e => set("rem", e.target.value);
     $("#bsSeg").onchange = e => set("seg", e.target.value);
     $("#bsKc").onchange = e => set("kc", e.target.value);
@@ -651,13 +652,13 @@
     const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
     const lain = B.rows.filter(r => r.remarks === "-").length;
     $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) hanya ada di filter Semua` : ""}`;
-    const show = L.slice(0, B.lim);
-    box.innerHTML = `<table class="ls bs"><thead><tr><th>No</th>${BS_COLS.map(([c, l]) => `<th><button type="button" data-sort="${c}">${l}${B.by === c ? (B.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th>Jadi Realisasi</th><th>TGL Realisasi</th><th>Keterangan</th><th></th></tr></thead><tbody>${show.map((r, i) => {
+    const show = L.slice(0, B.lim), cols = BS_COLS.filter(([c]) => !B.hide.includes(c));
+    box.innerHTML = `<table class="ls bs"><thead><tr><th>No</th>${cols.map(([c, l]) => `<th class="${c === "nama" ? "pin" : ""}"><button type="button" data-sort="${c}">${l}${B.by === c ? (B.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th>Jadi Realisasi</th><th>TGL Realisasi</th><th>Keterangan</th><th></th></tr></thead><tbody>${show.map((r, i) => {
       const v = B.fill[r.ref] || {};
-      return `<tr data-ref="${esc(r.ref)}"><td class="n">${i + 1}</td>${BS_COLS.map(([c]) => c === "os" ? `<td class="n">${nf.format(r.os)}</td>` : `<td>${esc(r[c])}</td>`).join("")}
+      return `<tr data-ref="${esc(r.ref)}"><td class="n">${i + 1}</td>${cols.map(([c]) => c === "os" ? `<td class="n">${nf.format(r.os)}</td>` : `<td class="${c === "nama" ? "pin" : ""}">${esc(r[c])}</td>`).join("")}
         <td><select data-k="jadi" aria-label="Jadi realisasi">${["", "Y", "N"].map(o => `<option value="${o}" ${(v.jadi || "") === o ? "selected" : ""}>${o || "-"}</option>`).join("")}</select></td>
         <td><input type="date" data-k="tgl" value="${esc(v.tgl || "")}" aria-label="Tanggal realisasi"></td>
-        <td><input type="text" data-k="ket" value="${esc(v.ket || "")}" maxlength="200" aria-label="Keterangan"></td><td><small class="bsst"></small></td></tr>`; }).join("") || `<tr><td colspan="${BS_COLS.length + 5}">Tidak ada data yang cocok.</td></tr>`}</tbody></table>
+        <td><input type="text" data-k="ket" value="${esc(v.ket || "")}" maxlength="200" aria-label="Keterangan"></td><td><small class="bsst"></small></td></tr>`; }).join("") || `<tr><td colspan="${cols.length + 5}">Tidak ada data yang cocok.</td></tr>`}</tbody></table>
       ${L.length > show.length ? `<p><button class="pill" type="button" id="bsMore">Tampilkan ${n0.format(Math.min(200, L.length - show.length))} baris lagi</button></p>` : ""}`;
   }
 
