@@ -388,6 +388,23 @@
   }
   const capTpl = () => { const c = (S.set && S.set.caption) || {}, k = (S.view === "rkR" ? "real_" : "renc_") + S.seg; return c[k] || DEF_CAP[S.view === "rkR" ? "real" : "renc"]; };
   const fillCap = (tpl, m) => tpl.replace(/\{(\w+)\}/g, (x, k) => (m[k] !== undefined ? m[k] : x));
+  // salin rekap per orang sebagai teks ber-tab, siap ditempel ke Excel (desimal koma)
+  async function copyDb(A) {
+    const mt = S.seg === "mt", P = ["Karya", "Purna", "Pra-Purna"];
+    const num = v => String(Math.round(v * 100) / 100).replace(".", ",");
+    const cell = v => String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ").replace(/^[=+\-@]/, "'$&");
+    const head = ["Kanca", ...(mt ? ["Unit", "Nama Mantri"] : ["Nama RM"]), ...[...P, "Total"].flatMap(p => [p + " Deb", p + " OS"])];
+    const rows = A.slice().sort((a, b) => a.p.k.localeCompare(b.p.k) || (mt ? String(a.p.u).localeCompare(String(b.p.u)) : 0) || a.p.n.localeCompare(b.p.n))
+      .map(a => [cell(a.p.k), ...(mt ? [cell(a.p.u)] : []), cell(a.p.n), ...P.flatMap(p => [a.v[p + "Baru"].d + a.v[p + "Suplesi"].d, num(a.v[p + "Baru"].o + a.v[p + "Suplesi"].o)]), a.td, num(a.to)]);
+    const text = [head, ...rows].map(r => r.join("\t")).join("\n");
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+      const ok = document.execCommand("copy"); t.remove();
+      if (!ok) { toast("Gagal menyalin. Coba lagi."); return; }
+    }
+    toast(`Database ${rows.length} ${SEGN[S.seg].o} disalin — tempel di Excel.`, 4000);
+  }
   function viewRekap() {
     const A = rekapData(), st = stats(A), isR = S.view === "rkR", N = SEGN[S.seg];
     const k = [["OS nett", "Rp " + nf.format(st.t.o) + " jt", 1], ["Debitur", n0.format(st.t.d)]];
@@ -397,12 +414,13 @@
     $("#content").innerHTML = `<div class="sec"><div class="kpis">${k.map(([l, v, h]) => `<div class="kpi ${h ? "hl" : ""}"><small>${l}</small><b>${esc(v)}</b></div>`).join("")}</div>
         <div class="acts"><button class="pill pri" id="share" type="button"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20z"/></svg>Bagikan ke WhatsApp</button>
         <button class="pill" id="jpg" type="button"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Unduh JPG</button>
-        <button class="pill" id="copy" type="button">Salin caption</button><a class="pill" id="waLink" hidden target="_blank" rel="noopener">Buka WhatsApp</a></div>
+        <button class="pill" id="copy" type="button">Salin caption</button>${isAdmin() ? '<button class="pill" id="copyDb" type="button">Copy database</button>' : ""}<a class="pill" id="waLink" hidden target="_blank" rel="noopener">Buka WhatsApp</a></div>
         <label class="fld">Caption <span>${isAdmin() ? "(admin: bisa diedit sebelum dibagikan)" : ""}</span><textarea id="cap" rows="5" ${isAdmin() ? "" : "readonly"}></textarea></label></div>
       <div class="sec"><div class="scroll">${tableHTML(A)}</div><p class="note">Satuan Rp juta. ${isR ? "Diurutkan dari total OS realisasi terbesar. Gap = realisasi − rencana realisasi tanggal yang sama." : "Diurutkan dari total OS rencana terbesar. Gap = rencana − guidance."}</p></div>`;
     $("#cap").value = fillCap(capTpl(), st.map);
     $("#cap").oninput = () => (S.capEdited = true);
     $("#copy").onclick = async () => { try { await navigator.clipboard.writeText($("#cap").value); toast("Caption disalin."); } catch { $("#cap").select(); toast("Tekan lama lalu Salin."); } };
+    if (isAdmin()) $("#copyDb").onclick = () => copyDb(A);
     $("#jpg").onclick = () => busy($("#jpg"), async () => { const { blob, name } = await makeJpg(); await dl(blob, name); toast("Gambar diunduh."); });
     $("#share").onclick = () => busy($("#share"), shareWa);
   }
