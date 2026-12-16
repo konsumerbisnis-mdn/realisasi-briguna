@@ -541,7 +541,7 @@
     "pencairan sukses": ["PENCAIRAN SUKSES", "PENCAIRAN SUKSES"],
     "sedang dalam proses prakarsa": ["PRAKARSA", "WARM LEADS"]
   };
-  const BS_COLS = [["seg", "Segmen"], ["kc", "Kanca"], ["unit", "Unit Kerja"], ["rm", "Pemrakarsa"], ["nama", "Nama Debitur"], ["prod", "Produk"], ["jn", "Baru/Suplesi"], ["os", "OS (Rp jt)"], ["sk", "Status Kredit"], ["status", "STATUS"], ["remarks", "REMARKS"]];
+  const BS_COLS = [["seg", "Segmen"], ["kc", "Kanca"], ["unit", "Unit Kerja"], ["rm", "Nama RM/Mantri"], ["nama", "Nama Debitur"], ["prod", "Produk"], ["jn", "Baru/Suplesi"], ["os", "OS (Rp jt)"], ["sk", "Status Kredit"], ["status", "STATUS"], ["remarks", "REMARKS"]];
   function parseCsv(text) {
     text = text.replace(/^﻿/, "");
     let d = "";
@@ -574,7 +574,7 @@
     }).filter(r => r.ref);
   }
   const bsLocal = () => { try { return JSON.parse(ls.get("rr.bs") || "{}"); } catch { return {}; } };
-  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: "lead", seg: "", kc: "", q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, chain: Promise.resolve(), hide: (ls.get("rr.bshide") || "").split(",").filter(Boolean) });
+  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: ["HOT LEADS", "WARM LEADS"], seg: [], kc: [], unit: [], rm: [], q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, chain: Promise.resolve(), hide: (ls.get("rr.bshide") || "").split(",").filter(Boolean) });
   async function bsLoadFill() {
     const B = bsState(), local = bsLocal();
     try {
@@ -600,22 +600,111 @@
       catch (e) { mark("bad", "Gagal, ubah lagi"); toast(e.message); }
     });
   }
+  /* xlsx:mulai */
+  // file .xlsx sederhana (zip tanpa kompresi). cols: [{t, w, type: "text"|"num"|"date"}]
+  function xlsxBlob(cols, rows, sheet) {
+    const enc = new TextEncoder();
+    const x = v => String(v == null ? "" : v).replace(/[^\t\n\r -퟿-�]/g, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const ref = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + (i % 26));
+    const txt = (r, v, st) => `<c r="${r}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+    const cell = (c, v, r) => {
+      if (v === "" || v == null) return "";
+      if (c.type === "int") return `<c r="${r}" s="4"><v>${+v}</v></c>`;
+      if (c.type === "num") return `<c r="${r}" s="3"><v>${+v}</v></c>`;
+      if (c.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const [y, m, d] = v.split("-"); return `<c r="${r}" s="2"><v>${Date.UTC(y, m - 1, d) / 864e5 + 25569}</v></c>`; }
+      return txt(r, v, 0);
+    };
+    const data = [`<row r="1">${cols.map((c, i) => txt(ref(i) + 1, c.t, 1)).join("")}</row>`]
+      .concat(rows.map((row, n) => `<row r="${n + 2}">${cols.map((c, i) => cell(c, row[i], ref(i) + (n + 2))).join("")}</row>`)).join("");
+    const ns = "http://schemas.openxmlformats.org", head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    const font = b => `<font>${b}<sz val="11"/><name val="Aptos Display"/></font>`;
+    const xf = (num, f) => `<xf numFmtId="${num}" fontId="${f}" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"${num ? ' applyAlignment="1"><alignment horizontal="center"/></xf>' : "/>"}`;
+    const files = {
+      "[Content_Types].xml": `<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+      "_rels/.rels": `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      "xl/workbook.xml": `<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets><sheet name="${x(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+      "xl/styles.xml": `<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2">${font("")}${font("<b/>")}</fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5">${xf(0, 0)}${xf(0, 1)}${xf(14, 0)}${xf(4, 0)}<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs></styleSheet>`,
+      "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w}" customWidth="1"/>`).join("")}</cols><sheetData>${data}</sheetData><autoFilter ref="A1:${ref(cols.length - 1)}${rows.length + 1}"/></worksheet>`
+    };
+    const T = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+    const crc = b => { let c = -1; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+    const le = list => { const out = []; list.forEach(([v, n]) => { for (let i = 0; i < n; i++) out.push((v >>> (8 * i)) & 255); }); return new Uint8Array(out); };
+    const parts = [], dir = []; let off = 0;
+    Object.entries(files).forEach(([name, body]) => {
+      const n = enc.encode(name), d = enc.encode(head + body);
+      const meta = [[20, 2], [0x800, 2], [0, 2], [0, 2], [33, 2], [crc(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+      parts.push(le([[0x04034b50, 4], ...meta]), n, d);
+      dir.push(le([[0x02014b50, 4], [20, 2], ...meta, [0, 2], [0, 2], [0, 2], [0, 4], [off, 4]]), n);
+      off += 30 + n.length + d.length;
+    });
+    const size = dir.reduce((t, b) => t + b.length, 0), count = dir.length / 2;
+    return new Blob([...parts, ...dir, le([[0x06054b50, 4], [0, 2], [0, 2], [count, 2], [count, 2], [size, 4], [off, 4], [0, 2]])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  /* xlsx:selesai */
+  const BS_MS = [["rem", "Remarks", "remarks"], ["seg", "Segmen", "seg"], ["kc", "Kanca", "kc"], ["unit", "Unit Kerja (Mikro)", "unit"], ["rm", "Nama RM/Mantri", "rm"]];
+  // baris yang lolos filter; skip = filter yang diabaikan (untuk menyusun isi dropdown-nya sendiri)
+  function bsFilter(skip) {
+    const B = bsState(), F = B.f, q = F.q.trim().toLowerCase();
+    const use = BS_MS.filter(([k]) => k !== skip && F[k].length);
+    return B.rows.filter(r => use.every(([k, , c]) => F[k].includes(r[c])) && (!q || [r.nama, r.rm, r.unit, r.ref].join(" ").toLowerCase().includes(q)));
+  }
+  function bsSorted() {
+    const B = bsState();
+    return bsFilter().sort((a, b) => (B.by === "os" ? a.os - b.os : String(a[B.by]).localeCompare(String(b[B.by]))) * B.dir || a.kc.localeCompare(b.kc) || b.os - a.os);
+  }
+  // isi dropdown pilih-banyak mengikuti filter di atasnya (mis. Kanca mempersempit Unit dan nama)
+  function bsDrawMs() {
+    const F = bsState().f;
+    BS_MS.forEach(([k, label, c], i) => {
+      const d = $("#ms_" + k); if (!d) return;
+      const above = BS_MS.slice(0, i).filter(([u]) => F[u].length);
+      const src = bsState().rows.filter(r => above.every(([u, , uc]) => F[u].includes(r[uc])) && (k !== "unit" || r.seg === "Mikro"));
+      const fixed = k === "rem" ? ["HOT LEADS", "WARM LEADS", "PENCAIRAN SUKSES", "-"] : k === "seg" ? ["Ritel", "Mikro"] : null;
+      const opts = fixed || [...new Set([...src.map(r => r[c]).filter(Boolean), ...F[k]])].sort((a, b) => a.localeCompare(b));
+      const name = v => (v === "-" ? "Status lain (ditolak dll.)" : v);
+      d.querySelector("summary b").textContent = !F[k].length ? "Semua" : F[k].length === 1 ? name(F[k][0]) : F[k].length + " dipilih";
+      const list = d.querySelector(".mslist"), sig = JSON.stringify([opts, F[k]]);
+      if (list.dataset.sig === sig) return;
+      list.dataset.sig = sig;
+      list.innerHTML = opts.map(v => `<label><input type="checkbox" value="${esc(v)}" ${F[k].includes(v) ? "checked" : ""}>${esc(name(v))}</label>`).join("") || '<p class="note">Belum ada pilihan.</p>';
+      bsSearchMs(d);
+    });
+  }
+  function bsSearchMs(d) {
+    const s = d.querySelector(".msq"), q = s ? s.value.trim().toLowerCase() : "";
+    d.querySelectorAll(".mslist label").forEach(l => (l.hidden = !!q && !l.textContent.toLowerCase().includes(q)));
+  }
+  document.addEventListener("click", e => { $$("details.ms[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+  async function bsExcel() {
+    const B = bsState(), L = bsSorted();
+    if (!L.length) { toast("Tidak ada data untuk diunduh."); return; }
+    const W = { seg: 10, kc: 24, unit: 34, rm: 30, nama: 32, prod: 20, jn: 14, os: 13, sk: 40, status: 22, remarks: 20 };
+    const cols = [{ t: "No", w: 6, type: "int" }, { t: "REFNO", w: 16 }, ...BS_COLS.map(([c, t]) => ({ t, w: W[c], type: c === "os" ? "num" : "text" })), { t: "Jadi Realisasi", w: 15 }, { t: "TGL Realisasi", w: 15, type: "date" }, { t: "Keterangan", w: 40 }];
+    const rows = L.map((r, i) => { const v = B.fill[r.ref] || {}; return [String(i + 1), r.ref, ...BS_COLS.map(([c]) => r[c]), v.jadi || "", v.tgl || "", v.ket || ""]; });
+    await dl(xlsxBlob(cols, rows, "Brispot"), `brispot-${todayLocal()}.xlsx`);
+    toast(`${n0.format(L.length)} baris diunduh.`);
+  }
   async function viewBrispot() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Brispot", sub: "Nominatif Hot Leads dan Warm Leads dari CSV monitoring prakarsa." });
     document.title = "Brispot";
     const B = bsState();
     $("#content").innerHTML = `<div class="sec"><label class="fld">Unggah CSV Brispot<input type="file" id="bsFile" accept=".csv,text/csv"></label>
         <p class="note" id="bsInfo"></p><p class="bswarn" id="bsWarn" hidden></p>
-        <div class="filters"><label>Remarks<select id="bsRem">${[["lead", "Hot + Warm Leads"], ["HOT LEADS", "Hot Leads"], ["WARM LEADS", "Warm Leads"], ["PENCAIRAN SUKSES", "Pencairan Sukses"], ["", "Semua"]].map(([v, l]) => `<option value="${v}" ${B.f.rem === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label>Segmen<select id="bsSeg"><option value="">Semua</option>${["Ritel", "Mikro"].map(v => `<option ${B.f.seg === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-        <label>Kanca<select id="bsKc"></select></label>
-        <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, pemrakarsa, unit"></label></div></div>
+        <div class="filters">${BS_MS.map(([k, l]) => `<div class="msw"><span>${l}</span><details class="ms" id="ms_${k}"><summary><b></b></summary><div class="mspop">
+          ${k === "rem" || k === "seg" ? "" : '<input type="search" class="msq" placeholder="cari" aria-label="Cari pilihan">'}<button type="button" class="pill sm" data-clear="${k}">Kosongkan (semua)</button><div class="mslist"></div></div></details></div>`).join("")}
+        <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, nama, unit, REFNO"></label></div>
+        <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button></div></div>
       <div class="sec"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>`;
     const set = (k, v) => { B.f[k] = v; B.lim = 200; bsDraw(); };
+    BS_MS.forEach(([k]) => {
+      const d = $("#ms_" + k);
+      d.onchange = e => { if (e.target.type !== "checkbox") return; set(k, e.target.checked ? [...B.f[k], e.target.value] : B.f[k].filter(v => v !== e.target.value)); };
+      d.oninput = e => { if (e.target.classList.contains("msq")) bsSearchMs(d); };
+      d.querySelector("[data-clear]").onclick = () => set(k, []);
+    });
+    $("#bsXls").onclick = () => busy($("#bsXls"), bsExcel);
     $("#bsCols").onchange = () => { B.hide = [...document.querySelectorAll("#bsCols input")].filter(x => !x.checked).map(x => x.value); ls.set("rr.bshide", B.hide.join(",") || null); bsDraw(); };
-    $("#bsRem").onchange = e => set("rem", e.target.value);
-    $("#bsSeg").onchange = e => set("seg", e.target.value);
-    $("#bsKc").onchange = e => set("kc", e.target.value);
     $("#bsQ").oninput = e => set("q", e.target.value);
     $("#bsFile").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -639,19 +728,16 @@
     if (B.rows.length) try { await ensureInit(); await bsLoadFill(); bsDraw(); } catch (e) { msgbar(e.message); }
   }
   function bsDraw() {
-    const B = bsState(), F = B.f, box = $("#bsT");
+    const B = bsState(), box = $("#bsT");
     if (!box) return;
-    const kcs = [...new Set(B.rows.map(r => r.kc))].sort();
-    $("#bsKc").innerHTML = `<option value="">Semua kanca</option>` + kcs.map(k => `<option ${k === F.kc ? "selected" : ""}>${esc(k)}</option>`).join("");
+    bsDrawMs();
     $("#bsWarn").hidden = !B.offline;
     $("#bsWarn").textContent = B.offline ? "Apps Script belum diperbarui: isian hanya tersimpan di browser ini, belum di Google Sheet." : "";
     if (!B.rows.length) { $("#bsInfo").textContent = "Belum ada file. Data debitur hanya dibaca di browser ini; yang disimpan ke server hanya kolom isian (per REFNO)."; box.innerHTML = '<p class="note">Unggah CSV untuk menampilkan nominatif.</p>'; return; }
-    const q = F.q.trim().toLowerCase();
-    const L = B.rows.filter(r => (F.rem === "lead" ? /LEADS$/.test(r.remarks) : !F.rem || r.remarks === F.rem) && (!F.seg || r.seg === F.seg) && (!F.kc || r.kc === F.kc) && (!q || [r.nama, r.rm, r.unit, r.ref].join(" ").toLowerCase().includes(q)));
-    L.sort((a, b) => (B.by === "os" ? a.os - b.os : String(a[B.by]).localeCompare(String(b[B.by]))) * B.dir || a.kc.localeCompare(b.kc) || b.os - a.os);
+    const L = bsSorted();
     const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
     const lain = B.rows.filter(r => r.remarks === "-").length;
-    $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) hanya ada di filter Semua` : ""}`;
+    $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) tampil bila "Status lain" dipilih` : ""}`;
     const show = L.slice(0, B.lim), cols = BS_COLS.filter(([c]) => !B.hide.includes(c));
     box.innerHTML = `<table class="ls bs"><thead><tr><th>No</th>${cols.map(([c, l]) => `<th class="${c === "nama" ? "pin" : ""}"><button type="button" data-sort="${c}">${l}${B.by === c ? (B.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th>Jadi Realisasi</th><th>TGL Realisasi</th><th>Keterangan</th><th></th></tr></thead><tbody>${show.map((r, i) => {
       const v = B.fill[r.ref] || {};

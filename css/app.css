@@ -243,3 +243,16 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .bscols div{display:flex;flex-wrap:wrap;gap:6px 16px;padding-top:8px;font-size:13px}
 .bscols label{display:flex;align-items:center;gap:6px;min-height:28px;cursor:pointer}
 .bscols input{width:auto;min-height:0}
+.msw{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px;font-weight:600}
+.ms{position:relative;font-weight:400}
+.ms summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:40px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.ms summary::-webkit-details-marker{display:none}
+.ms summary::after{content:"\25BE";color:var(--mut)}
+.ms summary b{font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.mspop{position:absolute;z-index:20;left:0;min-width:100%;width:max-content;max-width:min(320px,80vw);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:8px;display:flex;flex-direction:column;gap:6px}
+.mslist{max-height:260px;overflow:auto}
+.mslist label{display:flex;flex-direction:row;align-items:center;gap:8px;padding:5px 2px;cursor:pointer;font-weight:400}
+.mslist label[hidden]{display:none}
+.mslist input{width:auto;min-height:0;flex:none}
+.filters .mslist label{display:flex;font-size:13px;font-weight:400;color:var(--ink)}
+.filters .mslist label[hidden]{display:none}
