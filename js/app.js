@@ -221,7 +221,7 @@
         <button class="pill" id="add" type="button">+ Tambah debitur</button>
         <label class="fld">Keterangan umum <span id="ketReq"></span><textarea id="ket" rows="2" maxlength="300" placeholder="mis. debitur menunggu SK, jadwal akad mundur"></textarea></label>
         <div class="savebar"><span id="sum" class="sum"></span><div class="svst" id="svst" role="status" aria-live="polite"></div></div></div>
-      <div class="sec"><div class="sech"><h2>Status pengisian</h2><span class="note" id="stInfo"></span></div><div class="chips" id="status"></div></div>`;
+      <div class="sec"><div class="sech"><h2>Status pengisian</h2><span class="note" id="stInfo"></span></div><div id="status"></div></div>`;
     fillPick(); bindInput(); renderStatus();
   }
   function fillPick() {
@@ -321,16 +321,47 @@
     $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
     $("#ket").oninput = e => { S.draft.ket = e.target.value; changed(); };
     $("#who").onchange = e => { flush(); S.who = e.target.value; remember(); loadDraft(); };
-    $("#status").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; flush(); const p = people().find(x => x.id === b.dataset.p); S.who = p.id; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  }
+  // tabel status pengisian: semua kolom bisa diurutkan dan difilter
+  const ST_COLS = () => [["k", S.seg === "mt" ? "Kanca / Unit" : "Kanca"], ["n", "Nama " + SEGN[S.seg].o], ["os", "OS nett"], ["st", "Status"]];
+  const stState = () => (S.stf = S.stf || {})[S.seg] || (S.stf[S.seg] = { by: "k", dir: 1, k: "", n: "", os: "", st: "" });
+  function osMatch(os, q) {   // "85", ">100", "<=50", "=0"
+    q = q.replace(/\s/g, "").replace(",", ".");
+    if (!q) return true;
+    if (os < 0) return false;
+    const m = q.match(/^(>=|<=|>|<|=)(.*)$/);
+    if (!m) return String(os).includes(q);
+    const x = parseFloat(m[2]);
+    if (isNaN(x)) return true;
+    return { ">": os > x, "<": os < x, ">=": os >= x, "<=": os <= x, "=": os === x }[m[1]];
   }
   function renderStatus() {
-    const j = curJ(), P = people(), by = {}; let done = 0;
-    P.forEach(p => (by[p.k] = by[p.k] || []).push(p));
-    $("#status").innerHTML = Object.keys(by).sort().map(k => `<div class="chipg">${esc(k)}</div>` + by[k].map(p => {
-      const e = ent(j, p.id); if (e) done++;
-      return `<button class="chip ${e ? (e.nihil ? "nh" : "ok") : ""}" data-p="${esc(p.id)}">${esc(p.n)}${S.seg === "mt" ? " · " + esc(p.u) : ""} · ${e ? (e.nihil ? "Nihil" : nf.format(e.rows.reduce((t, r) => t + r.os, 0))) : "belum"}</button>`;
-    }).join("")).join("");
-    $("#stInfo").textContent = `${done} dari ${P.length} ${SEGN[S.seg].o} sudah mengisi`;
+    const j = curJ(), P = people(), box = $("#status"), F = stState();
+    if (!box) return;
+    const all = P.map(p => {
+      const e = ent(j, p.id);
+      return { p, k: S.seg === "mt" && p.u ? p.k + " / " + p.u : p.k, n: p.n, done: !!e, nihil: !!(e && e.nihil), os: !e ? -1 : e.nihil ? 0 : Math.round(e.rows.reduce((t, r) => t + r.os, 0) * 100) / 100 };
+    });
+    if (!box.firstChild) {
+      box.innerHTML = `<div class="scroll"><table class="st"><thead><tr>${ST_COLS().map(([c, l]) => `<th data-c="${c}"><button type="button" data-sort="${c}">${l}<i></i></button></th>`).join("")}</tr>
+        <tr class="flt">${["k", "n", "os"].map(c => `<th><input type="search" data-flt="${c}" value="${esc(F[c])}" placeholder="${c === "os" ? "mis. >100" : "cari"}" aria-label="Filter ${c === "k" ? "kanca" : c === "n" ? "nama" : "OS nett"}"></th>`).join("")}
+        <th><select data-flt="st" aria-label="Filter status">${[["", "Semua"], ["sudah", "Sudah"], ["belum", "Belum"], ["nihil", "Nihil"]].map(([v, l]) => `<option value="${v}" ${F.st === v ? "selected" : ""}>${l}</option>`).join("")}</select></th></tr></thead><tbody></tbody></table></div>`;
+      box.onclick = e => {
+        const so = e.target.closest("[data-sort]"), b = e.target.closest("[data-p]"), f = stState();
+        if (so) { const c = so.dataset.sort; f.dir = f.by === c ? -f.dir : c === "os" ? -1 : 1; f.by = c; renderStatus(); }
+        else if (b) { flush(); S.who = b.dataset.p; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      };
+      box.oninput = e => { const c = e.target.dataset.flt; if (c) { stState()[c] = e.target.value; renderStatus(); } };
+    }
+    const has = (v, q) => v.toLowerCase().includes(q.trim().toLowerCase());
+    const L = all.filter(r => has(r.k, F.k) && has(r.n, F.n) && osMatch(r.os, F.os) && (!F.st || (F.st === "sudah" ? r.done : F.st === "belum" ? !r.done : r.nihil)));
+    const val = r => F.by === "st" ? (r.done ? (r.nihil ? 1 : 0) : 2) : r[F.by];
+    L.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "number" ? x - y : x.localeCompare(y)) * F.dir || a.k.localeCompare(b.k) || a.n.localeCompare(b.n); });
+    box.querySelector("tbody").innerHTML = L.map(r => `<tr><td>${esc(r.k)}</td><td><button type="button" class="nm" data-p="${esc(r.p.id)}">${esc(r.n)}</button></td><td class="n">${r.done ? nf.format(r.os) : "-"}</td>
+      <td><span class="stb ${r.done ? "ya" : "tdk"}">${r.done ? (r.nihil ? "Sudah (Nihil)" : "Sudah") : "Belum"}</span></td></tr>`).join("") || '<tr><td colspan="4">Tidak ada data yang cocok.</td></tr>';
+    box.querySelectorAll("th[data-c]").forEach(th => { const on = th.dataset.c === F.by; th.setAttribute("aria-sort", on ? (F.dir > 0 ? "ascending" : "descending") : "none"); th.querySelector("i").textContent = on ? (F.dir > 0 ? " ▲" : " ▼") : " ↕"; });
+    const done = all.filter(r => r.done).length;
+    $("#stInfo").textContent = `${done} dari ${P.length} ${SEGN[S.seg].o} sudah mengisi${L.length < all.length ? ` · tampil ${L.length}` : ""}`;
   }
 
   /* ---------- rekap ---------- */

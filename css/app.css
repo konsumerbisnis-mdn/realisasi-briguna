@@ -128,11 +128,6 @@ label.fld>span{color:var(--mut)}
 .svst.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .sum{font-weight:700}.sum b{color:var(--acc)}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border:0;background:var(--card2);border-radius:999px;padding:7px 12px;font-size:13px;cursor:pointer;min-height:34px;font-weight:600}
-.chip:hover{background:var(--hover)}
-.chip.ok{box-shadow:inset 0 0 0 1.5px var(--good);color:var(--good);background:var(--goodbg)}.chip.nh{box-shadow:inset 0 0 0 1.5px var(--warn);color:var(--warn);background:var(--warnbg)}
-.chipg{width:100%;font-size:12px;font-weight:800;color:var(--mut);margin:8px 0 0}
 
 /* rekap */
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:4px 0 14px}
@@ -218,3 +213,16 @@ dialog h2{margin:0 0 8px}
   .bnav a.on{color:var(--ink)}.bnav a.on svg{color:var(--acc)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* tabel status pengisian */
+table.st{border-collapse:collapse;width:100%;font-size:13px}
+.st th,.st td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.st th button{border:0;background:none;padding:4px 0;font:inherit;font-size:12px;font-weight:800;color:var(--mut);cursor:pointer;white-space:nowrap}
+.st th i{font-style:normal;font-size:10px}
+.st .flt input,.st .flt select{width:100%;min-width:0;font-size:12px;padding:5px 6px;min-height:32px}
+.st .flt th:nth-child(3),.st .flt th:nth-child(4){width:92px}
+.st td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st .nm{border:0;background:none;padding:0;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted}
+.stb{display:inline-block;padding:4px 9px;border-radius:999px;font-weight:700;font-size:12px}
+.stb.ya{color:var(--good);background:var(--goodbg);box-shadow:inset 0 0 0 1.5px var(--good)}
+.stb.tdk{color:#c62828;background:#fdecec;box-shadow:inset 0 0 0 1.5px #c62828}
