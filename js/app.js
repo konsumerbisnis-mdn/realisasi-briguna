@@ -111,12 +111,13 @@
       <a href="#mt-inR" class="${seg === "mt" ? "on" : ""}"><span class="dot">${ICO.mt}</span>Mantri Briguna Mikro</a>${seg === "mt" ? `<div class="sub">${segLinks("mt")}</div>` : ""}`;
     if (isAdmin()) h += `<div class="h">ADMIN</div>
       ${DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}" class="${r === "db-" + s + "-" + j ? "on" : ""}"><span class="dot">${ICO.db}</span>${l}</a>`).join("")}
+      <a href="#brispot" class="${r === "brispot" ? "on" : ""}"><span class="dot">${ICO.db}</span>Brispot</a>
       <a href="#kelola" class="${r === "kelola" ? "on" : ""}"><span class="dot">${ICO.users}</span>Kelola RM/Mantri</a>
       <a href="#atur" class="${r === "atur" ? "on" : ""}"><span class="dot">${ICO.gear}</span>Pengaturan</a>`;
     $("#snav").innerHTML = h;
     const ab = $("#admBtn"); ab.href = isAdmin() ? "#keluar" : "#login"; ab.querySelector("span").textContent = isAdmin() ? "Keluar (" + S.admUser + ")" : "Saya Admin";
     $("#bnav").innerHTML = [["", "home", "Beranda"], ["rm-inR", "rm", "Ritel"], ["mt-inR", "mt", "Mikro"], [isAdmin() ? "adm" : "login", "lock", isAdmin() ? "Admin" : "Saya Admin"]]
-      .map(([hr, ic, l]) => { const on = hr === "" ? !r : hr.slice(0, 2) === r.slice(0, 2) || (hr === "adm" && /^(adm|db|kelola|atur)/.test(r)); return `<a href="#${hr}" class="${on ? "on" : ""}">${ICO[ic]}${l}</a>`; }).join("");
+      .map(([hr, ic, l]) => { const on = hr === "" ? !r : hr.slice(0, 2) === r.slice(0, 2) || (hr === "adm" && /^(adm|db|kelola|atur|brispot)/.test(r)); return `<a href="#${hr}" class="${on ? "on" : ""}">${ICO[ic]}${l}</a>`; }).join("");
   }
   function hero({ kicker = "", h1 = "", sub = "", tabs = "", date = false, back = true }) {
     $("#kicker").textContent = kicker; $("#h1").textContent = h1; $("#sub").textContent = sub;
@@ -130,7 +131,7 @@
     flush(); S.route = h; if (!/^(rm|mt)-in[RP]$/.test(h)) S.ovr = {}; msgbar(""); drawNav(); window.scrollTo(0, 0);
     if (!h) return viewHome();
     if (h === "login") return viewLogin();
-    if (/^(adm|db-(rm|mt)-[RP]|kelola|atur)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
+    if (/^(adm|db-(rm|mt)-[RP]|kelola|atur|brispot)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "brispot" ? viewBrispot() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
     const [seg, v] = h.split("-");
     if (seg !== "rm" && seg !== "mt") { location.hash = ""; return; }
     if (VIEWS[v] && !isAdmin() && !/^in[RP]$/.test(v)) { location.hash = seg + "-inR"; return; }
@@ -190,7 +191,7 @@
         <a class="tile mk" href="#mt-inR">${ICO.mt}<b>Mantri Briguna Mikro</b><small>per unit kerja</small><span class="go">${ICO.arrow}</span></a>
       </div>
       <div class="quick">${["rm", "mt"].map(s => viewKeys().map(v => `<a href="#${s}-${v}"><span class="sq">${ICO[s]}</span>${VIEWS[v]} · ${SEGN[s].s}</a>`).join("")).join("")}
-      ${isAdmin() ? `${dbQuick()}<a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a>` : ""}</div>`;
+      ${isAdmin() ? `${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a>` : ""}</div>`;
   }
 
   /* ---------------- halaman segmen ---------------- */
@@ -424,9 +425,10 @@
     const mt = S.seg === "mt", P = ["Karya", "Purna", "Pra-Purna"];
     const num = v => String(Math.round(v * 100) / 100).replace(".", ",");
     const cell = v => String(v == null ? "" : v).replace(/[\t\r\n]+/g, " ").replace(/^[=+\-@]/, "'$&");
-    const head = ["Kanca", ...(mt ? ["Unit", "Nama Mantri"] : ["Nama RM"]), ...[...P, "Total"].flatMap(p => [p + " Deb", p + " OS"])];
+    const head = ["Kanca", ...(mt ? ["Unit", "Nama Mantri"] : ["Nama RM"]), ...[...P, "Total"].flatMap(p => [p + " Deb", p + " OS"]), S.view === "rkR" ? "TGL_realisasi" : "TGL_rencana"];
+    const tgl = String(S.tgl).split("-").reverse().join("/");
     const rows = A.slice().sort((a, b) => a.p.k.localeCompare(b.p.k) || (mt ? String(a.p.u).localeCompare(String(b.p.u)) : 0) || a.p.n.localeCompare(b.p.n))
-      .map(a => [cell(a.p.k), ...(mt ? [cell(a.p.u)] : []), cell(a.p.n), ...P.flatMap(p => [a.v[p + "Baru"].d + a.v[p + "Suplesi"].d, num(a.v[p + "Baru"].o + a.v[p + "Suplesi"].o)]), a.td, num(a.to)]);
+      .map(a => [cell(a.p.k), ...(mt ? [cell(a.p.u)] : []), cell(a.p.n), ...P.flatMap(p => [a.v[p + "Baru"].d + a.v[p + "Suplesi"].d, num(a.v[p + "Baru"].o + a.v[p + "Suplesi"].o)]), a.td, num(a.to), tgl]);
     const text = [head, ...rows].map(r => r.join("\t")).join("\n");
     try { await navigator.clipboard.writeText(text); }
     catch {
@@ -522,11 +524,141 @@
       catch (x) { er.textContent = x.message; b.disabled = false; b.textContent = "Masuk"; }
     };
   }
-  async function logout() { try { await api("logout"); } catch {} setToken(null, ""); S.ovr = {}; toast("Keluar dari mode admin."); location.hash = ""; }
+  async function logout() { try { await api("logout"); } catch {} setToken(null, ""); S.ovr = {}; S.bs = null; toast("Keluar dari mode admin."); location.hash = ""; }
   const dbQuick = () => DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}"><span class="sq">${ICO.db}</span>${l}</a>`).join("");
   function viewAdmHub() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Menu Admin", sub: "Menu tambahan khusus admin." });
-    $("#content").innerHTML = `<div class="quick">${dbQuick()}<a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a><a href="#keluar"><span class="sq">${ICO.lock}</span>Keluar</a></div>`;
+    $("#content").innerHTML = `<div class="quick">${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a><a href="#keluar"><span class="sq">${ICO.lock}</span>Keluar</a></div>`;
+  }
+
+  /* ---------------- admin: Brispot (nominatif Hot & Warm Leads) ---------------- */
+  const BS_MAP = {
+    "menunggu proses putusan kredit": ["MENUNGGU PUTUSAN", "HOT LEADS"],
+    "prakarsa telah diputus & siap cair": ["APPROVED", "HOT LEADS"],
+    "prakarsa dalam proses verifikasi pencairan": ["MENUNGGU PENCAIRAN", "HOT LEADS"],
+    "prakarsa menunggu putusan pencairan": ["MENUNGGU PENCAIRAN", "HOT LEADS"],
+    "putusan berhasil diverifikasi adk": ["MENUNGGU PENCAIRAN", "HOT LEADS"],
+    "pencairan sukses": ["PENCAIRAN SUKSES", "PENCAIRAN SUKSES"],
+    "sedang dalam proses prakarsa": ["PRAKARSA", "WARM LEADS"]
+  };
+  const BS_COLS = [["seg", "Segmen"], ["kc", "Kanca"], ["unit", "Unit Kerja"], ["rm", "Pemrakarsa"], ["nama", "Nama Debitur"], ["prod", "Produk"], ["jn", "Baru/Suplesi"], ["os", "OS (Rp jt)"], ["sk", "Status Kredit"], ["status", "STATUS"], ["remarks", "REMARKS"]];
+  function parseCsv(text) {
+    text = text.replace(/^﻿/, "");
+    let d = "";
+    const m = text.match(/^sep=(.)\r?\n/i);
+    if (m) { d = m[1]; text = text.slice(m[0].length); }
+    if (!d) { const h = text.split("\n")[0]; d = [";", ",", "\t"].sort((a, b) => h.split(b).length - h.split(a).length)[0]; }
+    const R = []; let row = [], v = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { v += '"'; i++; } else q = false; } else v += c; }
+      else if (c === '"' && !v) q = true;
+      else if (c === d) { row.push(v); v = ""; }
+      else if (c === "\n") { row.push(v); R.push(row); row = []; v = ""; }
+      else if (c !== "\r") v += c;
+    }
+    if (v || row.length) { row.push(v); R.push(row); }
+    return R.filter(r => r.some(x => x.trim()));
+  }
+  const rupiah = s => +String(s || "").split(",")[0].replace(/\D/g, "") || 0;   // "Rp 1.500.000,-" -> 1500000
+  function bsRead(text) {
+    const R = parseCsv(text), H = (R.shift() || []).map(x => x.trim().toUpperCase());
+    const need = ["REFNO", "KANTOR CABANG", "UNIT KERJA", "NAMA DEBITUR", "STATUS KREDIT", "NET OS", "PLAFON"];
+    const miss = need.filter(n => !H.includes(n));
+    if (miss.length) throw new Error("Ini bukan CSV Brispot. Kolom tidak ada: " + miss.join(", "));
+    return R.map(r => {
+      const g = n => String(r[H.indexOf(n)] || "").trim(), sk = g("STATUS KREDIT").replace(/\s+/g, " ");
+      const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"], unit = g("UNIT KERJA");
+      return { ref: g("REFNO"), seg: /\bunit\b/i.test(unit) ? "Mikro" : "Ritel", kc: g("KANTOR CABANG"), unit, rm: g("NAMA PEMRAKARSA"), nama: g("NAMA DEBITUR"),
+        prod: g("PRODUK"), jn: g("JENIS NASABAH"), os: Math.round((rupiah(g("NET OS")) || rupiah(g("PLAFON"))) / 1e4) / 100, sk, status, remarks };
+    }).filter(r => r.ref);
+  }
+  const bsLocal = () => { try { return JSON.parse(ls.get("rr.bs") || "{}"); } catch { return {}; } };
+  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: "lead", seg: "", kc: "", q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, chain: Promise.resolve() });
+  async function bsLoadFill() {
+    const B = bsState(), local = bsLocal();
+    try {
+      const j = await api("brispotList");
+      B.fill = {}; (j.rows || []).forEach(x => (B.fill[x.ref] = { jadi: x.jadi, tgl: x.tgl, ket: x.ket }));
+      B.offline = false;
+      for (const ref of Object.keys(local)) {   // susulkan isian yang dulu hanya tersimpan di browser
+        if (!B.fill[ref]) { await api("brispotSave", { ref, ...local[ref] }); B.fill[ref] = local[ref]; }
+        delete local[ref]; ls.set("rr.bs", Object.keys(local).length ? JSON.stringify(local) : null);
+      }
+    } catch (e) {
+      if (!/Aksi tidak dikenal/.test(e.message)) throw e;
+      B.offline = true; B.fill = local;
+    }
+  }
+  function bsSave(ref, el) {
+    const B = bsState(), v = { ...B.fill[ref] };
+    const mark = (cls, t) => { if (el.isConnected) { el.className = "bsst " + cls; el.textContent = t; } };
+    mark("", "Menyimpan…");
+    B.chain = B.chain.then(async () => {
+      if (B.offline) { ls.set("rr.bs", JSON.stringify({ ...bsLocal(), [ref]: v })); mark("warn", "Di browser ini"); return; }
+      try { await api("brispotSave", { ref, ...v }); mark("ok", "✓ Tersimpan"); }
+      catch (e) { mark("bad", "Gagal, ubah lagi"); toast(e.message); }
+    });
+  }
+  async function viewBrispot() {
+    hero({ kicker: "Admin · " + S.admUser, h1: "Brispot", sub: "Nominatif Hot Leads dan Warm Leads dari CSV monitoring prakarsa." });
+    document.title = "Brispot";
+    const B = bsState();
+    $("#content").innerHTML = `<div class="sec"><label class="fld">Unggah CSV Brispot<input type="file" id="bsFile" accept=".csv,text/csv"></label>
+        <p class="note" id="bsInfo"></p><p class="bswarn" id="bsWarn" hidden></p>
+        <div class="filters"><label>Remarks<select id="bsRem">${[["lead", "Hot + Warm Leads"], ["HOT LEADS", "Hot Leads"], ["WARM LEADS", "Warm Leads"], ["PENCAIRAN SUKSES", "Pencairan Sukses"], ["", "Semua"]].map(([v, l]) => `<option value="${v}" ${B.f.rem === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label>Segmen<select id="bsSeg"><option value="">Semua</option>${["Ritel", "Mikro"].map(v => `<option ${B.f.seg === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Kanca<select id="bsKc"></select></label>
+        <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, pemrakarsa, unit"></label></div></div>
+      <div class="sec"><div class="scroll" id="bsT"></div></div>`;
+    const set = (k, v) => { B.f[k] = v; B.lim = 200; bsDraw(); };
+    $("#bsRem").onchange = e => set("rem", e.target.value);
+    $("#bsSeg").onchange = e => set("seg", e.target.value);
+    $("#bsKc").onchange = e => set("kc", e.target.value);
+    $("#bsQ").oninput = e => set("q", e.target.value);
+    $("#bsFile").onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const rows = bsRead(await f.text()); await bsLoadFill(); B.rows = rows; B.file = f.name; B.lim = 200; msgbar(""); bsDraw(); toast(`${n0.format(rows.length)} baris dibaca.`); }
+      catch (x) { msgbar(x.message); }
+    };
+    $("#bsT").onclick = e => {
+      const so = e.target.closest("[data-sort]");
+      if (so) { const c = so.dataset.sort; B.dir = B.by === c ? -B.dir : c === "os" ? -1 : 1; B.by = c; bsDraw(); }
+      else if (e.target.id === "bsMore") { B.lim += 200; bsDraw(); }
+    };
+    $("#bsT").onchange = e => {
+      const k = e.target.dataset.k; if (!k) return;
+      let v = e.target.value;
+      if (k === "tgl" && v && v < "2020-01-01") return;   // tahun belum selesai diketik
+      const tr = e.target.closest("tr"), ref = tr.dataset.ref;
+      B.fill[ref] = { jadi: "", tgl: "", ket: "", ...B.fill[ref], [k]: v };
+      bsSave(ref, tr.querySelector(".bsst"));
+    };
+    bsDraw();
+    if (B.rows.length) try { await ensureInit(); await bsLoadFill(); bsDraw(); } catch (e) { msgbar(e.message); }
+  }
+  function bsDraw() {
+    const B = bsState(), F = B.f, box = $("#bsT");
+    if (!box) return;
+    const kcs = [...new Set(B.rows.map(r => r.kc))].sort();
+    $("#bsKc").innerHTML = `<option value="">Semua kanca</option>` + kcs.map(k => `<option ${k === F.kc ? "selected" : ""}>${esc(k)}</option>`).join("");
+    $("#bsWarn").hidden = !B.offline;
+    $("#bsWarn").textContent = B.offline ? "Apps Script belum diperbarui: isian hanya tersimpan di browser ini, belum di Google Sheet." : "";
+    if (!B.rows.length) { $("#bsInfo").textContent = "Belum ada file. Data debitur hanya dibaca di browser ini; yang disimpan ke server hanya kolom isian (per REFNO)."; box.innerHTML = '<p class="note">Unggah CSV untuk menampilkan nominatif.</p>'; return; }
+    const q = F.q.trim().toLowerCase();
+    const L = B.rows.filter(r => (F.rem === "lead" ? /LEADS$/.test(r.remarks) : !F.rem || r.remarks === F.rem) && (!F.seg || r.seg === F.seg) && (!F.kc || r.kc === F.kc) && (!q || [r.nama, r.rm, r.unit, r.ref].join(" ").toLowerCase().includes(q)));
+    L.sort((a, b) => (B.by === "os" ? a.os - b.os : String(a[B.by]).localeCompare(String(b[B.by]))) * B.dir || a.kc.localeCompare(b.kc) || b.os - a.os);
+    const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
+    const lain = B.rows.filter(r => r.remarks === "-").length;
+    $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) hanya ada di filter Semua` : ""}`;
+    const show = L.slice(0, B.lim);
+    box.innerHTML = `<table class="ls bs"><thead><tr><th>No</th>${BS_COLS.map(([c, l]) => `<th><button type="button" data-sort="${c}">${l}${B.by === c ? (B.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th>Jadi Realisasi</th><th>TGL Realisasi</th><th>Keterangan</th><th></th></tr></thead><tbody>${show.map((r, i) => {
+      const v = B.fill[r.ref] || {};
+      return `<tr data-ref="${esc(r.ref)}"><td class="n">${i + 1}</td>${BS_COLS.map(([c]) => c === "os" ? `<td class="n">${nf.format(r.os)}</td>` : `<td>${esc(r[c])}</td>`).join("")}
+        <td><select data-k="jadi" aria-label="Jadi realisasi">${["", "Y", "N"].map(o => `<option value="${o}" ${(v.jadi || "") === o ? "selected" : ""}>${o || "-"}</option>`).join("")}</select></td>
+        <td><input type="date" data-k="tgl" value="${esc(v.tgl || "")}" aria-label="Tanggal realisasi"></td>
+        <td><input type="text" data-k="ket" value="${esc(v.ket || "")}" maxlength="200" aria-label="Keterangan"></td><td><small class="bsst"></small></td></tr>`; }).join("") || `<tr><td colspan="${BS_COLS.length + 5}">Tidak ada data yang cocok.</td></tr>`}</tbody></table>
+      ${L.length > show.length ? `<p><button class="pill" type="button" id="bsMore">Tampilkan ${n0.format(Math.min(200, L.length - show.length))} baris lagi</button></p>` : ""}`;
   }
 
   /* ---------------- admin: DB realisasi / rencana per segmen ---------------- */
