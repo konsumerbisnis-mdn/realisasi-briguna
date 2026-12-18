@@ -110,7 +110,7 @@
       <a href="#rm-inR" class="${seg === "rm" ? "on" : ""}"><span class="dot">${ICO.rm}</span>RM Briguna Ritel</a>${seg === "rm" ? `<div class="sub">${segLinks("rm")}</div>` : ""}
       <a href="#mt-inR" class="${seg === "mt" ? "on" : ""}"><span class="dot">${ICO.mt}</span>Mantri Briguna Mikro</a>${seg === "mt" ? `<div class="sub">${segLinks("mt")}</div>` : ""}`;
     if (isAdmin()) h += `<div class="h">ADMIN</div>
-      ${DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}" class="${r === "db-" + s + "-" + j ? "on" : ""}"><span class="dot">${ICO.db}</span>${l}</a>`).join("")}
+      <a href="#db-rm-R" class="${/^db-/.test(r) ? "on" : ""}"><span class="dot">${ICO.db}</span>Database</a>${/^db-/.test(r) ? `<div class="sub">${DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}" class="${r === "db-" + s + "-" + j ? "on" : ""}">${l.replace("DB ", "")}</a>`).join("")}</div>` : ""}
       <a href="#brispot" class="${r === "brispot" ? "on" : ""}"><span class="dot">${ICO.db}</span>Brispot</a>
       <a href="#kelola" class="${r === "kelola" ? "on" : ""}"><span class="dot">${ICO.users}</span>Kelola RM/Mantri</a>
       <a href="#atur" class="${r === "atur" ? "on" : ""}"><span class="dot">${ICO.gear}</span>Pengaturan</a>`;
@@ -395,13 +395,13 @@
     const tail = isR ? `<th class="g-tot" colspan="2" rowspan="3">Total Realisasi</th><th class="g-tgt" colspan="2" rowspan="3">Rencana Realisasi</th><th class="g-tgt" colspan="2" rowspan="3">Gap thd Rencana Real</th>`
       : `<th class="g-tot" colspan="2" rowspan="3">Total Rencana Realisasi</th><th class="g-tgt" rowspan="4">Guidance (OS)</th><th class="g-tgt" rowspan="4">Gap thd Guidance</th>`;
     const G = ["g-k", "g-pp", "g-p"], du = c => `<th class="${c}">Deb</th><th class="${c}">OS</th>`;
-    let h = `<table class="rk"><thead><tr><th rowspan="4">No</th><th rowspan="4">Kanca</th><th rowspan="4" class="nm">Nama ${rm ? "RM" : "Mantri"}</th><th rowspan="4">${rm ? "JG RM" : "Unit"}</th><th class="g-title" colspan="12">${isR ? "REALISASI" : "RENCANA REALISASI"} ${esc(SEGN[S.seg].t.toUpperCase())} - ${esc(fmtT(S.tgl))}</th>${tail}</tr>
+    let h = `<table class="rk"><thead><tr><th rowspan="4">No</th><th rowspan="4">Kanca</th>${rm ? '<th rowspan="4" class="nm">Nama RM</th><th rowspan="4">JG RM</th>' : '<th rowspan="4">Unit</th><th rowspan="4" class="nm">Nama Mantri</th>'}<th class="g-title" colspan="12">${isR ? "REALISASI" : "RENCANA REALISASI"} ${esc(SEGN[S.seg].t.toUpperCase())} - ${esc(fmtT(S.tgl))}</th>${tail}</tr>
       <tr>${PR.map((p, i) => `<th class="${G[i]}" colspan="4">${p}</th>`).join("")}</tr>
       <tr>${G.map(c => `<th class="${c}" colspan="2">Baru</th><th class="${c}" colspan="2">Suplesi</th>`).join("")}</tr>
       <tr>${G.map(c => du(c).repeat(2)).join("")}${du("g-tot")}${isR ? du("g-tgt").repeat(2) : ""}</tr></thead><tbody>`;
     const prod = v => PR.map(p => JN.map(x => `<td class="n">${v[p + x].d || "-"}</td><td class="n">${fm(v[p + x].o)}</td>`).join("")).join("");
     const end = a => isR ? `<td class="n tgt">${a.x1 || "-"}</td><td class="n tgt">${fm(a.x2)}</td>${cellG(a.g1)}${cellG(a.g2)}` : `<td class="n tgt">${fm(a.gd)}</td>${cellG(a.g2)}`;
-    const row = (a, i) => `<tr><td class="n">${i}</td><td>${esc(a.p.k)}</td><td class="nm">${esc(a.p.n)}${a.e && a.e.nihil ? `<span class="tag" title="${esc(a.e.ket)}">NIHIL</span>` : ""}${!a.e ? '<span class="tag b">belum isi</span>' : ""}</td><td>${esc(rm ? a.p.j : a.p.u)}</td>${prod(a.v)}<td class="n tot">${a.td || "-"}</td><td class="n tot">${fm(a.to)}</td>${end(a)}</tr>`;
+    const row = (a, i) => `<tr><td class="n">${i}</td><td>${esc(a.p.k)}</td>${rm ? "" : `<td>${esc(a.p.u)}</td>`}<td class="nm">${esc(a.p.n)}${a.e && a.e.nihil ? `<span class="tag" title="${esc(a.e.ket)}">NIHIL</span>` : ""}${!a.e ? '<span class="tag b">belum isi</span>' : ""}</td>${rm ? `<td class="c">${esc(a.p.j)}</td>` : ""}${prod(a.v)}<td class="n tot">${a.td || "-"}</td><td class="n tot">${fm(a.to)}</td>${end(a)}</tr>`;
     const sum = (L, cls, lab) => {
       const t = { v: {}, td: 0, to: 0, x1: 0, x2: 0, g1: 0, g2: 0, gd: 0 }; PR.forEach(p => JN.forEach(x => (t.v[p + x] = { d: 0, o: 0 })));
       L.forEach(a => { PR.forEach(p => JN.forEach(x => { t.v[p + x].d += a.v[p + x].d; t.v[p + x].o += a.v[p + x].o; })); ["td", "to", "x1", "x2", "g1", "g2", "gd"].forEach(k => (t[k] += a[k] || 0)); });
@@ -527,7 +527,7 @@
     };
   }
   async function logout() { try { await api("logout"); } catch {} setToken(null, ""); S.ovr = {}; S.bs = null; toast("Keluar dari mode admin."); location.hash = ""; }
-  const dbQuick = () => DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}"><span class="sq">${ICO.db}</span>${l}</a>`).join("");
+  const dbQuick = () => `<a href="#db-rm-R"><span class="sq">${ICO.db}</span>Database</a>`;
   function viewAdmHub() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Menu Admin", sub: "Menu tambahan khusus admin." });
     $("#content").innerHTML = `<div class="quick">${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a><a href="#keluar"><span class="sq">${ICO.lock}</span>Keluar</a></div>`;
@@ -702,6 +702,7 @@
     ["#bsNomF", "#bsNom2"].forEach(i => ($(i).hidden = !nom));
     $("#bsRek").hidden = nom;
     $$(".bsmode [data-mode]").forEach(b => b.classList.toggle("pri", b.dataset.mode === B.mode));
+    B.capEdited = false;
     if (!nom) bsRekap();
   }
   async function bsPlan(seg, tgl) {   // rencana realisasi dari input di situs, per orang
@@ -778,22 +779,38 @@
     B.plan = plan;
     const d = brCompute(seg, gr, B.tgl, plan);
     host.innerHTML = brHTML(seg, gr, d, B.tgl);
+    if (!B.capEdited) $("#brCap").value = brCaption(seg, gr);
     $("#brNote").textContent = `Satuan Rp juta (Net OS, jika kosong plafon; OS yang diedit ikut). Rencana dari input situs tanggal ${fmtD(B.tgl)}. Pencairan Sukses: hanya yang tanggal pencairannya ${fmtD(B.tgl)}. Gap Hot Leads = total Hot − guidance; Gap Rencana = Sukses − Rencana.`
       + (d.un ? ` Tidak terpetakan: pemrakarsa di CSV yang tidak ada di daftar aktif (${d.unNames.join(", ")}).` : "");
   }
-  async function brJpg() {
+  const BR_GR = { rm: "RM", kc: "Kanca", mt: "Mantri", unit: "Unit" };
+  function brCaption(seg, gr) {
+    const n = new Date(), tg = n.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }), jm = n.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
+    return `Berikut disampaikan Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} posisi ${tg} Brispot (Update ${jm} WIB). Terima Kasih`;
+  }
+  async function brMakeJpg() {
     const B = bsState(), [seg, gr] = B.mode.split("-");
-    if (!B.rows.length || !B.plan) { toast("Tabel belum siap."); return; }
+    if (!B.rows.length || !B.plan) throw new Error("Tabel belum siap.");
     await loadH2I();
-    const host = $("#exportHost"), d = brCompute(seg, gr, B.tgl, B.plan), nmG = { rm: "RM", kc: "Kanca", mt: "Mantri", unit: "Unit" }[gr];
-    host.innerHTML = `<div class="xp"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${nmG} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, B.tgl)}</div>`;
+    const host = $("#exportHost"), d = brCompute(seg, gr, B.tgl, B.plan);
+    host.innerHTML = `<div class="xp"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, B.tgl)}</div>`;
     const node = host.firstElementChild, w = node.scrollWidth, h = node.scrollHeight;
     const pr = Math.max(0.6, Math.min(2, Math.sqrt(15e6 / (w * h))));
     const cv = await window.htmlToImage.toCanvas(node, { pixelRatio: pr, backgroundColor: "#ffffff", width: w, height: h, skipFonts: true });
     host.innerHTML = "";
     const blob = await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), "image/jpeg", 0.92));
-    await dl(blob, `brispot-rekap-${B.mode}-${B.tgl}.jpg`);
-    toast("Gambar diunduh.");
+    return { blob, name: `brispot-rekap-${B.mode}-${B.tgl}.jpg` };
+  }
+  async function brJpg() { const { blob, name } = await brMakeJpg(); await dl(blob, name); toast("Gambar diunduh."); }
+  async function brShare() {
+    const cap = $("#brCap").value, { blob, name } = await brMakeJpg(), file = new File([blob], name, { type: "image/jpeg" });
+    try { await navigator.clipboard.writeText(cap); } catch {}
+    if (window.SHARE_MODE === "link") {
+      await dl(blob, name); const a = $("#brWa"); a.href = "https://wa.me/?text=" + encodeURIComponent(cap); a.hidden = false;
+      toast('Gambar diunduh & caption disalin. Klik "Buka WhatsApp" lalu lampirkan gambarnya.', 6000); return;
+    }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: cap }); toast("Caption juga sudah disalin — tempel bila tidak ikut terkirim.", 4500); }
+    else { await dl(blob, name); window.open("https://wa.me/?text=" + encodeURIComponent(cap), "_blank", "noopener"); toast("Gambar diunduh & WhatsApp dibuka — lampirkan gambarnya di chat.", 5000); }
   }
   async function viewBrispot() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Brispot", sub: "Nominatif Hot Leads dan Warm Leads dari CSV monitoring prakarsa." });
@@ -808,7 +825,8 @@
         <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button></div></div></div>
       <div class="sec" id="bsNom2"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>
       <div class="sec" id="bsRek" hidden><div class="filters"><label>Tanggal rencana &amp; pencairan<input type="date" id="brTgl"></label></div>
-        <div class="acts"><button class="pill pri" type="button" id="brJpg">Unduh JPG</button></div><p class="note" id="brNote"></p><div class="scroll" id="brT"></div></div>`;
+        <div class="acts"><button class="pill pri" type="button" id="brShare"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20z"/></svg>Bagikan ke WhatsApp</button><button class="pill" type="button" id="brJpg">Unduh JPG</button><button class="pill" type="button" id="brCopy">Salin caption</button><a class="pill" id="brWa" hidden target="_blank" rel="noopener">Buka WhatsApp</a></div>
+        <label class="fld">Caption <span>(bisa diedit sebelum dibagikan)</span><textarea id="brCap" rows="3"></textarea></label><p class="note" id="brNote"></p><div class="scroll" id="brT"></div></div>`;
     const set = (k, v) => { B.f[k] = v; B.lim = 200; bsDraw(); };
     BS_MS.forEach(([k]) => {
       const d = $("#ms_" + k);
@@ -820,6 +838,9 @@
     $(".bsmode").onclick = e => { const b = e.target.closest("[data-mode]"); if (b) { B.mode = b.dataset.mode; bsShowMode(); } };
     $("#brTgl").onchange = e => { if (e.target.value && e.target.value >= "2020-01-01") { B.tgl = e.target.value; bsRekap(); } };
     $("#brJpg").onclick = () => busy($("#brJpg"), brJpg);
+    $("#brShare").onclick = () => busy($("#brShare"), brShare);
+    $("#brCap").oninput = () => (B.capEdited = true);
+    $("#brCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#brCap").value); toast("Caption disalin."); } catch { $("#brCap").select(); toast("Tekan lama lalu Salin."); } };
     $("#bsCols").onchange = () => { B.hide = [...document.querySelectorAll("#bsCols input")].filter(x => !x.checked).map(x => x.value); ls.set("rr.bshide", B.hide.join(",") || null); bsDraw(); };
     $("#bsQ").oninput = e => set("q", e.target.value);
     $("#bsFile").onchange = async e => {
