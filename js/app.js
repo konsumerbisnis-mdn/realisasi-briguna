@@ -761,7 +761,7 @@
       rows = [...G.values()];
     }
     const hot = a => a.h1o + a.h2o + a.h3o;
-    rows.sort((a, b) => b.po - a.po || hot(b) - hot(a) || a.k.localeCompare(b.k) || String(a.n || a.u).localeCompare(String(b.n || b.u)));
+    rows.sort((a, b) => b.so - a.so || hot(b) - hot(a) || b.wo - a.wo || b.po - a.po || a.k.localeCompare(b.k) || String(a.n || a.u).localeCompare(String(b.n || b.u)));
     const tot = brZero(); rows.forEach(a => sum(tot, a));
     const unUsed = BR_KEYS.some(k => k !== "gd" && un[k]);
     if (unUsed) sum(tot, un);
@@ -778,7 +778,7 @@
     const body = (a, n, lbl) => `<tr${n === "" ? ' class="all"' : ""}><td class="n">${n}</td>${lbl}${pair(a.pd, a.po)}${pair(a.wd, a.wo, "w")}${pair(a.h1d, a.h1o)}${pair(a.h2d, a.h2o)}${pair(a.h3d, a.h3o)}${pair(hotd(a), hoto(a), "ht")}<td class="n tgt">${c(a.gd)}</td>${g(hoto(a) - a.gd)}${pair(a.sd, a.so, "sk")}${g(a.so - a.po)}</tr>`;
     const lbl = a => lab.map(k => `<td class="${k === "n" ? "nm" : ""}">${esc(a[k] || "")}</td>`).join("");
     const du = cl => `<th class="${cl}">Deb</th><th class="${cl}">OS</th>`;
-    let h = `<table class="rk"><thead><tr><th rowspan="3">No</th>${lab.map(k => `<th rowspan="3" class="${k === "n" ? "nm" : ""}">${LN[k]}</th>`).join("")}<th class="g-tot" colspan="2" rowspan="2">Rencana Realisasi<br>${fmtD(tgl)}</th><th class="g-warm" colspan="2">WARM LEADS</th><th class="g-hot" colspan="8">HOT LEADS</th><th class="g-tot" colspan="2">Target Disburse</th><th class="g-tot" colspan="2" rowspan="2">Pencairan Sukses<br>${fmtD(tgl)}</th><th class="g-tot" rowspan="3">Gap Rencana Real vs Pencairan Sukses</th></tr>
+    let h = `<table class="rk brt"><thead><tr><th rowspan="3">No</th>${lab.map(k => `<th rowspan="3" class="${k === "n" ? "nm" : ""}">${LN[k]}</th>`).join("")}<th class="g-tot" colspan="2" rowspan="2">Rencana Realisasi<br>${fmtD(tgl)}</th><th class="g-warm" colspan="2">WARM LEADS</th><th class="g-hot" colspan="8">HOT LEADS</th><th class="g-tot" colspan="2">Target Disburse</th><th class="g-tot" colspan="2" rowspan="2">Pencairan Sukses<br>${fmtD(tgl)}</th><th class="g-tot" rowspan="3">Gap Rencana Real vs Pencairan Sukses</th></tr>
       <tr><th class="g-k" colspan="2">Prakarsa</th><th class="g-k" colspan="2">Menunggu putusan</th><th class="g-k" colspan="2">Approved</th><th class="g-k" colspan="2">Menunggu Pencairan</th><th class="g-k" colspan="2">TOTAL</th><th class="g-k" rowspan="2">Guidance</th><th class="g-k" rowspan="2">Gap Hot Leads thd Guidance</th></tr>
       <tr>${du("g-tot")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-tot")}</tr></thead><tbody>`;
     h += d.rows.map((a, i) => body(a, i + 1, lbl(a))).join("");
