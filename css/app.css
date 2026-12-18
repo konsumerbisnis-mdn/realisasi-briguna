@@ -264,3 +264,6 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .bsmode{margin-bottom:10px}
 .osin{width:92px;text-align:center}.osin.edit{background:#fff2cc;color:#000;font-weight:700}
 .rk td.c{text-align:center}
+.bsplan{margin-top:10px;padding:12px;border-radius:12px;background:var(--warnbg);color:var(--warn)}
+.bsplan ul{margin:6px 0 10px 18px;padding:0}
+.bsplan .pill{margin-right:6px}

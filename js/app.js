@@ -572,7 +572,7 @@
       const g = n => String(r[H.indexOf(n)] || "").trim(), sk = g("STATUS KREDIT").replace(/\s+/g, " ");
       const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"], unit = g("UNIT KERJA"), os = Math.round((rupiah(g("NET OS")) || rupiah(g("PLAFON"))) / 1e4) / 100;
       return { ref: g("REFNO"), seg: /\bunit\b/i.test(unit) ? "Mikro" : "Ritel", kc: g("KANTOR CABANG"), unit, rm: g("NAMA PEMRAKARSA"), nama: g("NAMA DEBITUR"),
-        prod: g("PRODUK"), jn: g("JENIS NASABAH"), os, os0: os, cair: (g("TANGGAL PENCAIRAN").match(/^\d{4}-\d{2}-\d{2}/) || [""])[0], sk, status, remarks };
+        prod: g("PRODUK"), jn: g("JENIS NASABAH"), ins: [g("MITRA KERJA SAMA"), g("GOLONGAN INSTANSI")].find(x => x && x !== "-") || "", os, os0: os, cair: (g("TANGGAL PENCAIRAN").match(/^\d{4}-\d{2}-\d{2}/) || [""])[0], sk, status, remarks };
     }).filter(r => r.ref);
   }
   const bsLocal = () => { try { return JSON.parse(ls.get("rr.bs") || "{}"); } catch { return {}; } };
@@ -721,16 +721,20 @@
     else return false;
     return true;
   }
-  function brCompute(seg, gr, tgl, plan) {
+  // cocokkan nama pemrakarsa di CSV dengan daftar RM/Mantri aktif (nama di CSV kadang terpotong 30 huruf)
+  function bsFinder(people) {
     const norm = x => String(x || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-    const people = S.master[seg].filter(p => p.a !== false), st = S.set || {}, pp = st.guidance_person || {}, dd = st.guidance_default || { rm: 315, mt: 200 };
-    const acc = {}, byName = new Map(people.map(p => [norm(p.n), p]));
-    people.forEach(p => { const a = brZero(), pl = plan[p.id] || { d: 0, o: 0 }; a.pd = pl.d; a.po = pl.o; a.gd = pp[p.id] != null && pp[p.id] !== "" ? +pp[p.id] : +dd[seg] || 0; acc[p.id] = a; });
-    const find = nm => {   // nama di CSV kadang terpotong (30 huruf)
+    const byName = new Map(people.map(p => [norm(p.n), p]));
+    return nm => {
       const n = norm(nm); if (byName.has(n)) return byName.get(n);
       const c = n.length >= 25 ? people.filter(p => norm(p.n).startsWith(n)) : [];
       return c.length === 1 ? c[0] : null;
     };
+  }
+  function brCompute(seg, gr, tgl, plan) {
+    const people = S.master[seg].filter(p => p.a !== false), st = S.set || {}, pp = st.guidance_person || {}, dd = st.guidance_default || { rm: 315, mt: 200 };
+    const acc = {}, find = bsFinder(people);
+    people.forEach(p => { const a = brZero(), pl = plan[p.id] || { d: 0, o: 0 }; a.pd = pl.d; a.po = pl.o; a.gd = pp[p.id] != null && pp[p.id] !== "" ? +pp[p.id] : +dd[seg] || 0; acc[p.id] = a; });
     const un = brZero(), unNames = new Set(), segL = seg === "rm" ? "Ritel" : "Mikro";
     B_rows().filter(r => r.seg === segL).forEach(r => { const p = find(r.rm); if (brAdd(p ? acc[p.id] : un, r, tgl) && !p) unNames.add(r.rm); });
     const sum = (t, a) => { BR_KEYS.forEach(k => (t[k] += a[k])); return t; };
@@ -812,6 +816,58 @@
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: cap }); toast("Caption juga sudah disalin — tempel bila tidak ikut terkirim.", 4500); }
     else { await dl(blob, name); window.open("https://wa.me/?text=" + encodeURIComponent(cap), "_blank", "noopener"); toast("Gambar diunduh & WhatsApp dibuka — lampirkan gambarnya di chat.", 5000); }
   }
+  /* ---- jadikan rencana realisasi: debitur ber-TGL Realisasi masuk ke Rencana Realisasi RM/Mantri terkait ---- */
+  const bsProd = p => (/pra/i.test(p) ? "Pra-Purna" : /purna/i.test(p) ? "Purna" : "Karya");
+  async function bsPlanPrepare() {
+    const B = bsState(), box = $("#bsPlanBox"); bsApply();
+    if (!B.rows.length) { toast("Unggah CSV Brispot dulu."); return; }
+    await ensureInit();
+    const L = bsSorted().filter(r => { const f = B.fill[r.ref] || {}; return /^\d{4}-\d{2}-\d{2}$/.test(f.tgl || "") && f.jadi !== "N" && r.os > 0; });
+    const finder = { rm: bsFinder(S.master.rm.filter(p => p.a !== false)), mt: bsFinder(S.master.mt.filter(p => p.a !== false)) };
+    const groups = new Map(), unmapped = new Set(); let nUn = 0;
+    L.forEach(r => {
+      const seg = r.seg === "Ritel" ? "rm" : "mt", p = finder[seg](r.rm);
+      if (!p) { unmapped.add(r.rm); nUn++; return; }
+      const f = B.fill[r.ref], key = seg + "|" + p.id + "|" + f.tgl;
+      if (!groups.has(key)) groups.set(key, { seg, p, tgl: f.tgl, items: [] });
+      groups.get(key).items.push({ ref: r.ref, n: r.nama.slice(0, 80), ins: r.ins.slice(0, 120), prod: bsProd(r.prod), jn: r.jn === "Suplesi" ? "Suplesi" : "Baru", os: r.os, ket: ("Brispot " + r.ref + (f.ket ? " · " + f.ket : "")).slice(0, 200) });
+    });
+    const have = {};   // rencana yang sudah ada per segmen dan tanggal
+    for (const g of groups.values()) {
+      const k = g.seg + "|" + g.tgl;
+      if (!have[k]) { const j = await api("list", { tanggal: g.tgl, segmen: g.seg }), m = {}; (j.rows || []).forEach(r => { if (r.j === "P") (m[r.pid] = m[r.pid] || []).push(r); }); have[k] = m; }
+      const ex = (have[k][g.p.id] || []).slice().sort((a, b) => (+a.no || 0) - (+b.no || 0)), real = ex.filter(r => !r.nh && +r.os > 0);
+      g.old = real.map(r => ({ n: r.n || "", ins: r.ins || "", prod: r.prod, jn: r.jn, os: +r.os, ket: r.ket || "" }));
+      g.ku = ex.length && !ex.some(r => r.nh) ? (ex[0].ku || "") : "";
+      g.nihil = ex.some(r => r.nh);
+      g.add = g.items.filter(it => !real.some(r => String(r.ket || "").includes(it.ref)));
+      g.dup = g.items.length - g.add.length;
+    }
+    const J = [...groups.values()].sort((a, b) => a.tgl.localeCompare(b.tgl) || a.p.n.localeCompare(b.p.n));
+    B.job = J.filter(g => g.add.length);
+    const nAdd = B.job.reduce((t, g) => t + g.add.length, 0), nDup = J.reduce((t, g) => t + g.dup, 0), osAdd = B.job.reduce((t, g) => t + g.add.reduce((s2, i) => s2 + i.os, 0), 0);
+    const tg = [...new Set(B.job.map(g => fmtD(g.tgl)))].join(", ");
+    box.hidden = false;
+    box.innerHTML = !L.length ? `<p><b>Tidak ada baris yang bisa dijadikan rencana.</b> Isi TGL Realisasi pada debitur (dan jangan tandai Jadi Realisasi = N) dulu. Yang diproses hanya baris yang tampil sesuai filter.</p><button class="pill" type="button" id="bsPlanNo">Tutup</button>`
+      : `<p><b>${n0.format(nAdd)} debitur (Rp ${nf.format(osAdd)} jt)</b> akan ditambahkan ke Rencana Realisasi ${B.job.length} RM/Mantri${tg ? ` untuk tanggal ${esc(tg)}` : ""}.</p>
+        <ul><li>Mengikuti TGL Realisasi tiap debitur; hanya baris yang tampil sesuai filter dan bukan Jadi Realisasi = N.</li>
+        <li>Rencana yang sudah ada tidak dihapus. ${n0.format(nDup)} debitur yang sudah pernah dimasukkan dilewati.</li>
+        ${J.some(g => g.add.length && g.nihil) ? "<li>RM/Mantri yang tadinya mengisi Nihil di tanggal itu berubah menjadi punya rencana.</li>" : ""}
+        ${nUn ? `<li>${n0.format(nUn)} debitur dilewati karena pemrakarsanya tidak ada di daftar aktif: ${esc([...unmapped].join(", "))}.</li>` : ""}</ul>
+        ${nAdd ? '<button class="pill pri" type="button" id="bsPlanYes">Ya, jadikan rencana</button> ' : ""}<button class="pill" type="button" id="bsPlanNo">${nAdd ? "Batal" : "Tutup"}</button>`;
+  }
+  async function bsPlanRun() {
+    const B = bsState(), box = $("#bsPlanBox"), J = B.job || []; let ok = 0, fail = [];
+    for (let i = 0; i < J.length; i++) {
+      const g = J[i]; box.querySelector("p").textContent = `Menyimpan ${i + 1} dari ${J.length}…`;
+      const rows = [...g.old, ...g.add.map(({ n, ins, prod, jn, os, ket }) => ({ n, ins, prod, jn, os, ket }))];
+      try { await api("save", { tanggal: g.tgl, jenis: "P", segmen: g.seg, pid: g.p.id, nihil: false, keterangan: g.ku, oleh: "Brispot · " + S.admUser, rows }); ok += g.add.length; }
+      catch (e) { fail.push(`${g.p.n} (${fmtD(g.tgl)}): ${e.message}`); }
+    }
+    S.rows = {}; S.db = {}; B.job = null;
+    box.innerHTML = `<p><b>${n0.format(ok)} debitur masuk ke Rencana Realisasi.</b>${fail.length ? ` Gagal: ${esc(fail.join("; "))}` : ""}</p><button class="pill" type="button" id="bsPlanNo">Tutup</button>`;
+    toast(fail.length ? "Sebagian gagal, lihat keterangan." : `${n0.format(ok)} debitur dijadikan rencana.`, 4000);
+  }
   async function viewBrispot() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Brispot", sub: "Nominatif Hot Leads dan Warm Leads dari CSV monitoring prakarsa." });
     document.title = "Brispot";
@@ -822,7 +878,7 @@
         <div id="bsNomF"><div class="filters">${BS_MS.map(([k, l]) => `<div class="msw"><span>${l}</span><details class="ms" id="ms_${k}"><summary><b></b></summary><div class="mspop">
           ${k === "rem" || k === "seg" ? "" : '<input type="search" class="msq" placeholder="cari" aria-label="Cari pilihan">'}<button type="button" class="pill sm" data-clear="${k}">Kosongkan (semua)</button><div class="mslist"></div></div></details></div>`).join("")}
         <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, nama, unit, REFNO"></label></div>
-        <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button></div></div></div>
+        <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button><button class="pill" type="button" id="bsToPlan">Jadikan Rencana Realisasi</button></div><div class="bsplan" id="bsPlanBox" hidden></div></div></div>
       <div class="sec" id="bsNom2"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>
       <div class="sec" id="bsRek" hidden><div class="filters"><label>Tanggal rencana &amp; pencairan<input type="date" id="brTgl"></label></div>
         <div class="acts"><button class="pill pri" type="button" id="brShare"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20z"/></svg>Bagikan ke WhatsApp</button><button class="pill" type="button" id="brJpg">Unduh JPG</button><button class="pill" type="button" id="brCopy">Salin caption</button><a class="pill" id="brWa" hidden target="_blank" rel="noopener">Buka WhatsApp</a></div>
@@ -835,6 +891,11 @@
       d.querySelector("[data-clear]").onclick = () => set(k, []);
     });
     $("#bsXls").onclick = () => busy($("#bsXls"), bsExcel);
+    $("#bsToPlan").onclick = () => busy($("#bsToPlan"), bsPlanPrepare);
+    $("#bsPlanBox").onclick = e => {
+      if (e.target.id === "bsPlanNo") { B.job = null; $("#bsPlanBox").hidden = true; }
+      else if (e.target.id === "bsPlanYes") busy(e.target, bsPlanRun);
+    };
     $(".bsmode").onclick = e => { const b = e.target.closest("[data-mode]"); if (b) { B.mode = b.dataset.mode; bsShowMode(); } };
     $("#brTgl").onchange = e => { if (e.target.value && e.target.value >= "2020-01-01") { B.tgl = e.target.value; bsRekap(); } };
     $("#brJpg").onclick = () => busy($("#brJpg"), brJpg);
