@@ -259,3 +259,7 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .st tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0;background:var(--card2)}
 .st tfoot td.n{text-align:right}
 .st tfoot small{font-weight:400;color:var(--mut)}
+.rk th.g-warm{background:#ffc000;color:#000}.rk th.g-hot{background:#e60000;color:#fff}
+.rk td.w{background:#fff2cc}.rk td.ht{background:#fce4d6}.rk td.sk{background:#e2efda}
+.bsmode{margin-bottom:10px}
+.osin{width:92px;text-align:center}.osin.edit{background:#fff2cc;color:#000;font-weight:700}

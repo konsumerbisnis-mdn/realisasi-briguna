@@ -570,18 +570,18 @@
     if (miss.length) throw new Error("Ini bukan CSV Brispot. Kolom tidak ada: " + miss.join(", "));
     return R.map(r => {
       const g = n => String(r[H.indexOf(n)] || "").trim(), sk = g("STATUS KREDIT").replace(/\s+/g, " ");
-      const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"], unit = g("UNIT KERJA");
+      const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"], unit = g("UNIT KERJA"), os = Math.round((rupiah(g("NET OS")) || rupiah(g("PLAFON"))) / 1e4) / 100;
       return { ref: g("REFNO"), seg: /\bunit\b/i.test(unit) ? "Mikro" : "Ritel", kc: g("KANTOR CABANG"), unit, rm: g("NAMA PEMRAKARSA"), nama: g("NAMA DEBITUR"),
-        prod: g("PRODUK"), jn: g("JENIS NASABAH"), os: Math.round((rupiah(g("NET OS")) || rupiah(g("PLAFON"))) / 1e4) / 100, sk, status, remarks };
+        prod: g("PRODUK"), jn: g("JENIS NASABAH"), os, os0: os, cair: (g("TANGGAL PENCAIRAN").match(/^\d{4}-\d{2}-\d{2}/) || [""])[0], sk, status, remarks };
     }).filter(r => r.ref);
   }
   const bsLocal = () => { try { return JSON.parse(ls.get("rr.bs") || "{}"); } catch { return {}; } };
-  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: ["HOT LEADS", "WARM LEADS"], seg: [], kc: [], unit: [], rm: [], q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, chain: Promise.resolve(), hide: (ls.get("rr.bshide") || "").split(",").filter(Boolean) });
+  const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: ["HOT LEADS", "WARM LEADS"], seg: [], kc: [], unit: [], rm: [], q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, mode: "nom", tgl: "", chain: Promise.resolve(), hide: (ls.get("rr.bshide") || "").split(",").filter(Boolean) });
   async function bsLoadFill() {
     const B = bsState(), local = bsLocal();
     try {
       const j = await api("brispotList");
-      B.fill = {}; (j.rows || []).forEach(x => (B.fill[x.ref] = { jadi: x.jadi, tgl: x.tgl, ket: x.ket }));
+      B.fill = {}; (j.rows || []).forEach(x => (B.fill[x.ref] = { jadi: x.jadi, tgl: x.tgl, ket: x.ket, os: x.os === "" || x.os == null || isNaN(x.os) ? "" : +x.os }));
       B.offline = false;
       for (const ref of Object.keys(local)) {   // susulkan isian yang dulu hanya tersimpan di browser
         if (!B.fill[ref]) { await api("brispotSave", { ref, ...local[ref] }); B.fill[ref] = local[ref]; }
@@ -592,13 +592,19 @@
       B.offline = true; B.fill = local;
     }
   }
+  // OS yang berlaku = hasil edit admin bila ada, selain itu OS dari CSV
+  function bsApply() { const B = bsState(); B.rows.forEach(r => { const o = (B.fill[r.ref] || {}).os; r.os = o === "" || o == null || isNaN(o) ? r.os0 : +o; }); }
   function bsSave(ref, el) {
     const B = bsState(), v = { ...B.fill[ref] };
     const mark = (cls, t) => { if (el.isConnected) { el.className = "bsst " + cls; el.textContent = t; } };
     mark("", "Menyimpan…");
     B.chain = B.chain.then(async () => {
       if (B.offline) { ls.set("rr.bs", JSON.stringify({ ...bsLocal(), [ref]: v })); mark("warn", "Di browser ini"); return; }
-      try { await api("brispotSave", { ref, ...v }); mark("ok", "✓ Tersimpan"); }
+      try {
+        const res = await api("brispotSave", { ref, ...v });
+        if (v.os !== "" && v.os != null && res.v !== 2) mark("warn", "Update Apps Script");   // server lama belum menyimpan OS
+        else mark("ok", "✓ Tersimpan");
+      }
       catch (e) { mark("bad", "Gagal, ubah lagi"); toast(e.message); }
     });
   }
@@ -679,13 +685,115 @@
   }
   document.addEventListener("click", e => { $$("details.ms[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
   async function bsExcel() {
-    const B = bsState(), L = bsSorted();
+    const B = bsState(); bsApply();
+    const L = bsSorted();
     if (!L.length) { toast("Tidak ada data untuk diunduh."); return; }
     const W = { seg: 10, kc: 24, unit: 34, rm: 30, nama: 32, prod: 20, jn: 14, os: 13, sk: 40, status: 22, remarks: 20 };
-    const cols = [{ t: "No", w: 6, type: "int" }, { t: "REFNO", w: 16 }, ...BS_COLS.map(([c, t]) => ({ t, w: W[c], type: c === "os" ? "num" : "text" })), { t: "Jadi Realisasi", w: 15 }, { t: "TGL Realisasi", w: 15, type: "date" }, { t: "Keterangan", w: 40 }];
-    const rows = L.map((r, i) => { const v = B.fill[r.ref] || {}; return [String(i + 1), r.ref, ...BS_COLS.map(([c]) => r[c]), v.jadi || "", v.tgl || "", v.ket || ""]; });
+    const cols = [{ t: "No", w: 6, type: "int" }, { t: "REFNO", w: 16 }, ...BS_COLS.map(([c, t]) => ({ t, w: W[c], type: c === "os" ? "num" : "text" })), { t: "OS asli CSV (Rp jt)", w: 18, type: "num" }, { t: "Jadi Realisasi", w: 15 }, { t: "TGL Realisasi", w: 15, type: "date" }, { t: "Keterangan", w: 40 }];
+    const rows = L.map((r, i) => { const v = B.fill[r.ref] || {}; return [String(i + 1), r.ref, ...BS_COLS.map(([c]) => r[c]), r.os0, v.jadi || "", v.tgl || "", v.ket || ""]; });
     await dl(xlsxBlob(cols, rows, "Brispot"), `brispot-${todayLocal()}.xlsx`);
     toast(`${n0.format(L.length)} baris diunduh.`);
+  }
+  const BS_MODES = [["nom", "Nominatif"], ["rm-rm", "Rekap Ritel per RM"], ["rm-kc", "Rekap Ritel per Kanca"], ["mt-mt", "Rekap Mikro per Mantri"], ["mt-unit", "Rekap Mikro per Unit"]];
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const fmtD = t => { const [y, m, d] = t.split("-"); return d + "-" + MON[m - 1] + "-" + y.slice(2); };
+  function bsShowMode() {
+    const B = bsState(), nom = B.mode === "nom";
+    ["#bsNomF", "#bsNom2"].forEach(i => ($(i).hidden = !nom));
+    $("#bsRek").hidden = nom;
+    $$(".bsmode [data-mode]").forEach(b => b.classList.toggle("pri", b.dataset.mode === B.mode));
+    if (!nom) bsRekap();
+  }
+  async function bsPlan(seg, tgl) {   // rencana realisasi dari input di situs, per orang
+    const j = await api("list", { tanggal: tgl, segmen: seg }), m = {};
+    (j.rows || []).forEach(r => { if (r.j === "P" && !r.nh && +r.os > 0) { const a = m[r.pid] || (m[r.pid] = { d: 0, o: 0 }); a.d++; a.o += +r.os; } });
+    return m;
+  }
+  const BR_KEYS = ["pd", "po", "wd", "wo", "h1d", "h1o", "h2d", "h2o", "h3d", "h3o", "sd", "so", "gd"];
+  const brZero = () => Object.fromEntries(BR_KEYS.map(k => [k, 0]));
+  function brAdd(a, r, tgl) {   // masukkan satu baris CSV ke kolom yang sesuai; true bila terhitung
+    if (r.status === "PRAKARSA") { a.wd++; a.wo += r.os; }
+    else if (r.status === "MENUNGGU PUTUSAN") { a.h1d++; a.h1o += r.os; }
+    else if (r.status === "APPROVED") { a.h2d++; a.h2o += r.os; }
+    else if (r.status === "MENUNGGU PENCAIRAN") { a.h3d++; a.h3o += r.os; }
+    else if (r.remarks === "PENCAIRAN SUKSES" && r.cair === tgl) { a.sd++; a.so += r.os; }
+    else return false;
+    return true;
+  }
+  function brCompute(seg, gr, tgl, plan) {
+    const norm = x => String(x || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    const people = S.master[seg].filter(p => p.a !== false), st = S.set || {}, pp = st.guidance_person || {}, dd = st.guidance_default || { rm: 315, mt: 200 };
+    const acc = {}, byName = new Map(people.map(p => [norm(p.n), p]));
+    people.forEach(p => { const a = brZero(), pl = plan[p.id] || { d: 0, o: 0 }; a.pd = pl.d; a.po = pl.o; a.gd = pp[p.id] != null && pp[p.id] !== "" ? +pp[p.id] : +dd[seg] || 0; acc[p.id] = a; });
+    const find = nm => {   // nama di CSV kadang terpotong (30 huruf)
+      const n = norm(nm); if (byName.has(n)) return byName.get(n);
+      const c = n.length >= 25 ? people.filter(p => norm(p.n).startsWith(n)) : [];
+      return c.length === 1 ? c[0] : null;
+    };
+    const un = brZero(), unNames = new Set(), segL = seg === "rm" ? "Ritel" : "Mikro";
+    B_rows().filter(r => r.seg === segL).forEach(r => { const p = find(r.rm); if (brAdd(p ? acc[p.id] : un, r, tgl) && !p) unNames.add(r.rm); });
+    const sum = (t, a) => { BR_KEYS.forEach(k => (t[k] += a[k])); return t; };
+    let rows;
+    if (gr === "rm" || gr === "mt") rows = people.map(p => ({ k: p.k, u: p.u, n: p.n, ...acc[p.id] }));
+    else {
+      const G = new Map();
+      people.forEach(p => { const key = gr === "kc" ? p.k : p.k + "\u0001" + p.u; if (!G.has(key)) G.set(key, { k: p.k, u: p.u, ...brZero() }); sum(G.get(key), acc[p.id]); });
+      rows = [...G.values()];
+    }
+    const hot = a => a.h1o + a.h2o + a.h3o;
+    rows.sort((a, b) => b.po - a.po || hot(b) - hot(a) || a.k.localeCompare(b.k) || String(a.n || a.u).localeCompare(String(b.n || b.u)));
+    const tot = brZero(); rows.forEach(a => sum(tot, a));
+    const unUsed = BR_KEYS.some(k => k !== "gd" && un[k]);
+    if (unUsed) sum(tot, un);
+    return { rows, tot, un: unUsed ? un : null, unNames: [...unNames] };
+  }
+  const B_rows = () => bsState().rows;
+  function brHTML(seg, gr, d, tgl) {
+    const person = gr === "rm" || gr === "mt";
+    const lab = person ? (seg === "rm" ? ["k", "n"] : ["k", "u", "n"]) : gr === "kc" ? ["k"] : ["k", "u"];
+    const LN = { k: "Kantor Cabang", u: "Unit", n: seg === "rm" ? "Nama RM" : "Nama Mantri" };
+    const c = v => (v ? nf.format(v) : "-"), g = v => `<td class="n tgt ${v < 0 ? "neg" : ""}">${Math.abs(v) < 0.005 ? "-" : v < 0 ? "(" + nf.format(-v) + ")" : nf.format(v)}</td>`;
+    const pair = (a, b, cls = "") => `<td class="n ${cls}">${c(a)}</td><td class="n ${cls}">${c(b)}</td>`;
+    const hotd = a => a.h1d + a.h2d + a.h3d, hoto = a => a.h1o + a.h2o + a.h3o;
+    const body = (a, n, lbl) => `<tr${n === "" ? ' class="all"' : ""}><td class="n">${n}</td>${lbl}${pair(a.pd, a.po)}${pair(a.wd, a.wo, "w")}${pair(a.h1d, a.h1o)}${pair(a.h2d, a.h2o)}${pair(a.h3d, a.h3o)}${pair(hotd(a), hoto(a), "ht")}<td class="n tgt">${c(a.gd)}</td>${g(hoto(a) - a.gd)}${pair(a.sd, a.so, "sk")}${g(a.so - a.po)}</tr>`;
+    const lbl = a => lab.map(k => `<td class="${k === "n" ? "nm" : ""}">${esc(a[k] || "")}</td>`).join("");
+    const du = cl => `<th class="${cl}">Deb</th><th class="${cl}">OS</th>`;
+    let h = `<table class="rk"><thead><tr><th rowspan="3">No</th>${lab.map(k => `<th rowspan="3" class="${k === "n" ? "nm" : ""}">${LN[k]}</th>`).join("")}<th class="g-tot" colspan="2" rowspan="2">Rencana Realisasi<br>${fmtD(tgl)}</th><th class="g-warm" colspan="2">WARM LEADS</th><th class="g-hot" colspan="8">HOT LEADS</th><th class="g-tot" colspan="2">Target Disburse</th><th class="g-tot" colspan="2" rowspan="2">Pencairan Sukses<br>${fmtD(tgl)}</th><th class="g-tot" rowspan="3">Gap Rencana Real vs Pencairan Sukses</th></tr>
+      <tr><th class="g-k" colspan="2">Prakarsa</th><th class="g-k" colspan="2">Menunggu putusan</th><th class="g-k" colspan="2">Approved</th><th class="g-k" colspan="2">Menunggu Pencairan</th><th class="g-k" colspan="2">TOTAL</th><th class="g-k" rowspan="2">Guidance</th><th class="g-k" rowspan="2">Gap Hot Leads thd Guidance</th></tr>
+      <tr>${du("g-tot")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-tot")}</tr></thead><tbody>`;
+    h += d.rows.map((a, i) => body(a, i + 1, lbl(a))).join("");
+    if (d.un) h += body(d.un, "", `<td colspan="${lab.length}" class="nm">Tidak terpetakan</td>`).replace(' class="all"', "");
+    h += body(d.tot, "", `<td colspan="${lab.length}" class="nm">TOTAL RO MEDAN</td>`);
+    return h + "</tbody></table>";
+  }
+  async function bsRekap() {
+    const B = bsState(), [seg, gr] = B.mode.split("-"), host = $("#brT");
+    if (!host) return;
+    bsApply();
+    if (!B.rows.length) { host.innerHTML = '<p class="note">Unggah CSV Brispot dulu.</p>'; $("#brNote").textContent = ""; return; }
+    host.innerHTML = '<p class="note">Memuat…</p>';
+    let plan;
+    try { await ensureInit(); B.tgl = B.tgl || (S.set.tgl_input || {}).P || S.today || todayLocal(); $("#brTgl").value = B.tgl; plan = await bsPlan(seg, B.tgl); msgbar(""); }
+    catch (e) { msgbar(e.message); host.innerHTML = ""; return; }
+    B.plan = plan;
+    const d = brCompute(seg, gr, B.tgl, plan);
+    host.innerHTML = brHTML(seg, gr, d, B.tgl);
+    $("#brNote").textContent = `Satuan Rp juta (Net OS, jika kosong plafon; OS yang diedit ikut). Rencana dari input situs tanggal ${fmtD(B.tgl)}. Pencairan Sukses: hanya yang tanggal pencairannya ${fmtD(B.tgl)}. Gap Hot Leads = total Hot − guidance; Gap Rencana = Sukses − Rencana.`
+      + (d.un ? ` Tidak terpetakan: pemrakarsa di CSV yang tidak ada di daftar aktif (${d.unNames.join(", ")}).` : "");
+  }
+  async function brJpg() {
+    const B = bsState(), [seg, gr] = B.mode.split("-");
+    if (!B.rows.length || !B.plan) { toast("Tabel belum siap."); return; }
+    await loadH2I();
+    const host = $("#exportHost"), d = brCompute(seg, gr, B.tgl, B.plan), nmG = { rm: "RM", kc: "Kanca", mt: "Mantri", unit: "Unit" }[gr];
+    host.innerHTML = `<div class="xp"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${nmG} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, B.tgl)}</div>`;
+    const node = host.firstElementChild, w = node.scrollWidth, h = node.scrollHeight;
+    const pr = Math.max(0.6, Math.min(2, Math.sqrt(15e6 / (w * h))));
+    const cv = await window.htmlToImage.toCanvas(node, { pixelRatio: pr, backgroundColor: "#ffffff", width: w, height: h, skipFonts: true });
+    host.innerHTML = "";
+    const blob = await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), "image/jpeg", 0.92));
+    await dl(blob, `brispot-rekap-${B.mode}-${B.tgl}.jpg`);
+    toast("Gambar diunduh.");
   }
   async function viewBrispot() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Brispot", sub: "Nominatif Hot Leads dan Warm Leads dari CSV monitoring prakarsa." });
@@ -693,11 +801,14 @@
     const B = bsState();
     $("#content").innerHTML = `<div class="sec"><label class="fld">Unggah CSV Brispot<input type="file" id="bsFile" accept=".csv,text/csv"></label>
         <p class="note" id="bsInfo"></p><p class="bswarn" id="bsWarn" hidden></p>
-        <div class="filters">${BS_MS.map(([k, l]) => `<div class="msw"><span>${l}</span><details class="ms" id="ms_${k}"><summary><b></b></summary><div class="mspop">
+        <div class="acts bsmode">${BS_MODES.map(([m, l]) => `<button type="button" class="pill ${B.mode === m ? "pri" : ""}" data-mode="${m}">${l}</button>`).join("")}</div>
+        <div id="bsNomF"><div class="filters">${BS_MS.map(([k, l]) => `<div class="msw"><span>${l}</span><details class="ms" id="ms_${k}"><summary><b></b></summary><div class="mspop">
           ${k === "rem" || k === "seg" ? "" : '<input type="search" class="msq" placeholder="cari" aria-label="Cari pilihan">'}<button type="button" class="pill sm" data-clear="${k}">Kosongkan (semua)</button><div class="mslist"></div></div></details></div>`).join("")}
         <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, nama, unit, REFNO"></label></div>
-        <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button></div></div>
-      <div class="sec"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>`;
+        <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button></div></div></div>
+      <div class="sec" id="bsNom2"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>
+      <div class="sec" id="bsRek" hidden><div class="filters"><label>Tanggal rencana &amp; pencairan<input type="date" id="brTgl"></label></div>
+        <div class="acts"><button class="pill pri" type="button" id="brJpg">Unduh JPG</button></div><p class="note" id="brNote"></p><div class="scroll" id="brT"></div></div>`;
     const set = (k, v) => { B.f[k] = v; B.lim = 200; bsDraw(); };
     BS_MS.forEach(([k]) => {
       const d = $("#ms_" + k);
@@ -706,12 +817,16 @@
       d.querySelector("[data-clear]").onclick = () => set(k, []);
     });
     $("#bsXls").onclick = () => busy($("#bsXls"), bsExcel);
+    $(".bsmode").onclick = e => { const b = e.target.closest("[data-mode]"); if (b) { B.mode = b.dataset.mode; bsShowMode(); } };
+    $("#brTgl").onchange = e => { if (e.target.value && e.target.value >= "2020-01-01") { B.tgl = e.target.value; bsRekap(); } };
+    $("#brJpg").onclick = () => busy($("#brJpg"), brJpg);
     $("#bsCols").onchange = () => { B.hide = [...document.querySelectorAll("#bsCols input")].filter(x => !x.checked).map(x => x.value); ls.set("rr.bshide", B.hide.join(",") || null); bsDraw(); };
     $("#bsQ").oninput = e => set("q", e.target.value);
     $("#bsFile").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try { const rows = bsRead(await f.text()); await bsLoadFill(); B.rows = rows; B.file = f.name; B.lim = 200; msgbar(""); bsDraw(); toast(`${n0.format(rows.length)} baris dibaca.`); }
       catch (x) { msgbar(x.message); }
+      bsShowMode();
     };
     $("#bsT").onclick = e => {
       const so = e.target.closest("[data-sort]");
@@ -723,11 +838,23 @@
       let v = e.target.value;
       if (k === "tgl" && v && v < "2020-01-01") return;   // tahun belum selesai diketik
       const tr = e.target.closest("tr"), ref = tr.dataset.ref;
-      B.fill[ref] = { jadi: "", tgl: "", ket: "", ...B.fill[ref], [k]: v };
+      if (k === "os") {
+        v = v.trim() === "" ? "" : Math.round(parseFloat(v) * 100) / 100;
+        const row = B.rows.find(r => r.ref === ref);
+        if (v !== "" && !(v >= 0)) { e.target.value = row.os; return; }
+        B.fill[ref] = { jadi: "", tgl: "", ket: "", os: "", ...B.fill[ref], os: v };
+        bsApply(); e.target.value = row.os; e.target.classList.toggle("edit", row.os !== row.os0); bsInfo(bsSorted());
+      } else B.fill[ref] = { jadi: "", tgl: "", ket: "", os: "", ...B.fill[ref], [k]: v };
       bsSave(ref, tr.querySelector(".bsst"));
     };
-    bsDraw();
-    if (B.rows.length) try { await ensureInit(); await bsLoadFill(); bsDraw(); } catch (e) { msgbar(e.message); }
+    bsDraw(); bsShowMode();
+    if (B.rows.length) try { await ensureInit(); await bsLoadFill(); bsDraw(); bsShowMode(); } catch (e) { msgbar(e.message); }
+  }
+  function bsInfo(L) {
+    const B = bsState();
+    const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
+    const lain = B.rows.filter(r => r.remarks === "-").length;
+    $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) tampil bila "Status lain" dipilih` : ""}`;
   }
   function bsDraw() {
     const B = bsState(), box = $("#bsT");
@@ -736,14 +863,13 @@
     $("#bsWarn").hidden = !B.offline;
     $("#bsWarn").textContent = B.offline ? "Apps Script belum diperbarui: isian hanya tersimpan di browser ini, belum di Google Sheet." : "";
     if (!B.rows.length) { $("#bsInfo").textContent = "Belum ada file. Data debitur hanya dibaca di browser ini; yang disimpan ke server hanya kolom isian (per REFNO)."; box.innerHTML = '<p class="note">Unggah CSV untuk menampilkan nominatif.</p>'; return; }
+    bsApply();
     const L = bsSorted();
-    const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
-    const lain = B.rows.filter(r => r.remarks === "-").length;
-    $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) tampil bila "Status lain" dipilih` : ""}`;
+    bsInfo(L);
     const show = L.slice(0, B.lim), cols = BS_COLS.filter(([c]) => !B.hide.includes(c));
     box.innerHTML = `<table class="ls bs"><thead><tr><th>No</th>${cols.map(([c, l]) => `<th class="${c === "nama" ? "pin" : ""}"><button type="button" data-sort="${c}">${l}${B.by === c ? (B.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th>Jadi Realisasi</th><th>TGL Realisasi</th><th>Keterangan</th><th></th></tr></thead><tbody>${show.map((r, i) => {
       const v = B.fill[r.ref] || {};
-      return `<tr data-ref="${esc(r.ref)}"><td class="n">${i + 1}</td>${cols.map(([c]) => c === "os" ? `<td class="n">${nf.format(r.os)}</td>` : `<td class="${c === "nama" ? "pin" : ""}">${esc(r[c])}</td>`).join("")}
+      return `<tr data-ref="${esc(r.ref)}"><td class="n">${i + 1}</td>${cols.map(([c]) => c === "os" ? `<td class="n"><input type="number" class="osin ${r.os !== r.os0 ? "edit" : ""}" data-k="os" step="0.01" min="0" value="${r.os}" aria-label="OS (Rp juta)" title="OS asli CSV: ${nf.format(r.os0)} jt. Kosongkan untuk mengembalikan."></td>` : `<td class="${c === "nama" ? "pin" : ""}">${esc(r[c])}</td>`).join("")}
         <td><select data-k="jadi" aria-label="Jadi realisasi">${["", "Y", "N"].map(o => `<option value="${o}" ${(v.jadi || "") === o ? "selected" : ""}>${o || "-"}</option>`).join("")}</select></td>
         <td><input type="date" data-k="tgl" value="${esc(v.tgl || "")}" aria-label="Tanggal realisasi"></td>
         <td><input type="text" data-k="ket" value="${esc(v.ket || "")}" maxlength="200" aria-label="Keterangan"></td><td><small class="bsst"></small></td></tr>`; }).join("") || `<tr><td colspan="${cols.length + 5}">Tidak ada data yang cocok.</td></tr>`}</tbody></table>
