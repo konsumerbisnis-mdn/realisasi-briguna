@@ -570,7 +570,7 @@
     if (miss.length) throw new Error("Ini bukan CSV Brispot. Kolom tidak ada: " + miss.join(", "));
     return R.map(r => {
       const g = n => String(r[H.indexOf(n)] || "").trim(), sk = g("STATUS KREDIT").replace(/\s+/g, " ");
-      const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"], unit = g("UNIT KERJA"), os = Math.round((rupiah(g("NET OS")) || rupiah(g("PLAFON"))) / 1e4) / 100;
+      const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"], unit = g("UNIT KERJA"), os = Math.round((rupiah(g("NET OS")) || rupiah(g("PLAFON"))) / 1e5) / 10;
       return { ref: g("REFNO"), seg: /\bunit\b/i.test(unit) ? "Mikro" : "Ritel", kc: g("KANTOR CABANG"), unit, rm: g("NAMA PEMRAKARSA"), nama: g("NAMA DEBITUR"),
         prod: g("PRODUK"), jn: g("JENIS NASABAH"), ins: [g("MITRA KERJA SAMA"), g("GOLONGAN INSTANSI")].find(x => x && x !== "-") || "", os, os0: os, cair: (g("TANGGAL PENCAIRAN").match(/^\d{4}-\d{2}-\d{2}/) || [""])[0], sk, status, remarks };
     }).filter(r => r.ref);
@@ -772,7 +772,7 @@
     const person = gr === "rm" || gr === "mt";
     const lab = person ? (seg === "rm" ? ["k", "n"] : ["k", "u", "n"]) : gr === "kc" ? ["k"] : ["k", "u"];
     const LN = { k: "Kantor Cabang", u: "Unit", n: seg === "rm" ? "Nama RM" : "Nama Mantri" };
-    const c = v => (v ? nf.format(v) : "-"), g = v => `<td class="n tgt ${v < 0 ? "neg" : ""}">${Math.abs(v) < 0.005 ? "-" : v < 0 ? "(" + nf.format(-v) + ")" : nf.format(v)}</td>`;
+    const nf1 = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }), c = v => (v ? nf1.format(v) : "-"), g = v => `<td class="n tgt ${v < 0 ? "neg" : ""}">${Math.abs(v) < 0.05 ? "-" : v < 0 ? "(" + nf1.format(-v) + ")" : nf1.format(v)}</td>`;
     const pair = (a, b, cls = "") => `<td class="n ${cls}">${c(a)}</td><td class="n ${cls}">${c(b)}</td>`;
     const hotd = a => a.h1d + a.h2d + a.h3d, hoto = a => a.h1o + a.h2o + a.h3o;
     const body = (a, n, lbl) => `<tr${n === "" ? ' class="all"' : ""}><td class="n">${n}</td>${lbl}${pair(a.pd, a.po)}${pair(a.wd, a.wo, "w")}${pair(a.h1d, a.h1o)}${pair(a.h2d, a.h2o)}${pair(a.h3d, a.h3o)}${pair(hotd(a), hoto(a), "ht")}<td class="n tgt">${c(a.gd)}</td>${g(hoto(a) - a.gd)}${pair(a.sd, a.so, "sk")}${g(a.so - a.po)}</tr>`;
@@ -948,7 +948,7 @@
       if (k === "tgl" && v && v < "2020-01-01") return;   // tahun belum selesai diketik
       const tr = e.target.closest("tr"), ref = tr.dataset.ref;
       if (k === "os") {
-        v = v.trim() === "" ? "" : Math.round(parseFloat(v) * 100) / 100;
+        v = v.trim() === "" ? "" : Math.round(parseFloat(v) * 10) / 10;
         const row = B.rows.find(r => r.ref === ref);
         if (v !== "" && !(v >= 0)) { e.target.value = row.os; return; }
         B.fill[ref] = { jadi: "", tgl: "", ket: "", os: "", ...B.fill[ref], os: v };
@@ -978,7 +978,7 @@
   }
   function bsInfo(L) {
     const B = bsState();
-    const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
+    const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(x.reduce((s, r) => s + r.os, 0))} jt`; };
     const lain = B.rows.filter(r => r.remarks === "-").length;
     $("#bsInfo").textContent = `${B.file}${B.at ? ` (diunggah ${B.at}${B.who ? " oleh " + B.who : ""})` : ""} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) tampil bila "Status lain" dipilih` : ""}`;
   }
