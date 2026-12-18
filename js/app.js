@@ -346,7 +346,7 @@
     if (!box.firstChild) {
       box.innerHTML = `<div class="scroll"><table class="st"><thead><tr>${ST_COLS().map(([c, l]) => `<th data-c="${c}"><button type="button" data-sort="${c}">${l}<i></i></button></th>`).join("")}</tr>
         <tr class="flt">${["k", "n", "os"].map(c => `<th><input type="search" data-flt="${c}" value="${esc(F[c])}" placeholder="${c === "os" ? "mis. >100" : "cari"}" aria-label="Filter ${c === "k" ? "kanca" : c === "n" ? "nama" : "OS nett"}"></th>`).join("")}
-        <th><select data-flt="st" aria-label="Filter status">${[["", "Semua"], ["sudah", "Sudah"], ["belum", "Belum"], ["nihil", "Nihil"]].map(([v, l]) => `<option value="${v}" ${F.st === v ? "selected" : ""}>${l}</option>`).join("")}</select></th></tr></thead><tbody></tbody></table></div>`;
+        <th><select data-flt="st" aria-label="Filter status">${[["", "Semua"], ["sudah", "Sudah"], ["belum", "Belum"], ["nihil", "Nihil"]].map(([v, l]) => `<option value="${v}" ${F.st === v ? "selected" : ""}>${l}</option>`).join("")}</select></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>`;
       box.onclick = e => {
         const so = e.target.closest("[data-sort]"), b = e.target.closest("[data-p]"), f = stState();
         if (so) { const c = so.dataset.sort; f.dir = f.by === c ? -f.dir : c === "os" ? -1 : 1; f.by = c; renderStatus(); }
@@ -360,6 +360,8 @@
     L.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "number" ? x - y : x.localeCompare(y)) * F.dir || a.k.localeCompare(b.k) || a.n.localeCompare(b.n); });
     box.querySelector("tbody").innerHTML = L.map(r => `<tr><td>${esc(r.k)}</td><td><button type="button" class="nm" data-p="${esc(r.p.id)}">${esc(r.n)}</button></td><td class="n">${r.done ? nf.format(r.os) : "-"}</td>
       <td><span class="stb ${r.done ? "ya" : "tdk"}">${r.done ? (r.nihil ? "Sudah (Nihil)" : "Sudah") : "Belum"}</span></td></tr>`).join("") || '<tr><td colspan="4">Tidak ada data yang cocok.</td></tr>';
+    const tot = L.reduce((t, r) => t + (r.done ? r.os : 0), 0), sudah = L.filter(r => r.done).length;
+    box.querySelector("tfoot").innerHTML = `<tr><td colspan="2">TOTAL${L.length < all.length ? " (sesuai filter)" : ""} · ${sudah} dari ${L.length} sudah mengisi</td><td class="n" colspan="2"><b>Rp ${nf.format(Math.round(tot / 10) / 100)} M</b><br><small>Rp ${nf.format(tot)} juta</small></td></tr>`;
     box.querySelectorAll("th[data-c]").forEach(th => { const on = th.dataset.c === F.by; th.setAttribute("aria-sort", on ? (F.dir > 0 ? "ascending" : "descending") : "none"); th.querySelector("i").textContent = on ? (F.dir > 0 ? " ▲" : " ▼") : " ↕"; });
     const done = all.filter(r => r.done).length;
     $("#stInfo").textContent = `${done} dari ${P.length} ${SEGN[S.seg].o} sudah mengisi${L.length < all.length ? ` · tampil ${L.length}` : ""}`;

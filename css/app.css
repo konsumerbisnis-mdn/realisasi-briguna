@@ -256,3 +256,6 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .mslist input{width:auto;min-height:0;flex:none}
 .filters .mslist label{display:flex;font-size:13px;font-weight:400;color:var(--ink)}
 .filters .mslist label[hidden]{display:none}
+.st tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0;background:var(--card2)}
+.st tfoot td.n{text-align:right}
+.st tfoot small{font-weight:400;color:var(--mut)}
