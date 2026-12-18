@@ -575,6 +575,21 @@
         prod: g("PRODUK"), jn: g("JENIS NASABAH"), ins: [g("MITRA KERJA SAMA"), g("GOLONGAN INSTANSI")].find(x => x && x !== "-") || "", os, os0: os, cair: (g("TANGGAL PENCAIRAN").match(/^\d{4}-\d{2}-\d{2}/) || [""])[0], sk, status, remarks };
     }).filter(r => r.ref);
   }
+  // nominatif bersama: disimpan di server sebagai larik ringkas, dibuka admin lain tanpa unggah ulang
+  const bsPack = rows => JSON.stringify(rows.map(r => [r.ref, r.seg, r.kc, r.unit, r.rm, r.nama, r.prod, r.jn, r.ins, r.os0, r.cair, r.sk]));
+  const bsUnpack = txt => JSON.parse(txt).map(([ref, seg, kc, unit, rm, nama, prod, jn, ins, os0, cair, sk]) => {
+    const [status, remarks] = BS_MAP[sk.toLowerCase()] || ["-", "-"];
+    return { ref, seg, kc, unit, rm, nama, prod, jn, ins, os: os0, os0, cair, sk, status, remarks };
+  });
+  async function bsCsvLoad() {   // true bila nominatif diganti oleh data server
+    const B = bsState(), j = await api("brispotCsvGet", { infoOnly: B.rows.length > 0 });
+    const at = j.info && j.info.at;
+    if (!at || at === B.at) return false;
+    if (B.rows.length && !j.data) { const k = await api("brispotCsvGet"); j.data = k.data; }
+    if (!j.data) return false;
+    B.rows = bsUnpack(j.data); B.at = at; B.file = j.info.file || "Brispot"; B.who = j.info.oleh || ""; B.lim = 200;
+    return true;
+  }
   const bsLocal = () => { try { return JSON.parse(ls.get("rr.bs") || "{}"); } catch { return {}; } };
   const bsState = () => S.bs || (S.bs = { rows: [], fill: {}, file: "", f: { rem: ["HOT LEADS", "WARM LEADS"], seg: [], kc: [], unit: [], rm: [], q: "" }, by: "remarks", dir: 1, lim: 200, offline: false, mode: "nom", tgl: "", chain: Promise.resolve(), hide: (ls.get("rr.bshide") || "").split(",").filter(Boolean) });
   async function bsLoadFill() {
@@ -906,8 +921,20 @@
     $("#bsQ").oninput = e => set("q", e.target.value);
     $("#bsFile").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      try { const rows = bsRead(await f.text()); await bsLoadFill(); B.rows = rows; B.file = f.name; B.lim = 200; msgbar(""); bsDraw(); toast(`${n0.format(rows.length)} baris dibaca.`); }
-      catch (x) { msgbar(x.message); }
+      try {
+        const rows = bsRead(await f.text());
+        if (B.at && !confirm(`Nominatif bersama saat ini: ${B.file} (diunggah ${B.at}${B.who ? " oleh " + B.who : ""}).\nGanti dengan ${f.name}? Isian (Jadi Realisasi, TGL, Keterangan, OS) per REFNO tetap tersimpan.`)) { e.target.value = ""; return; }
+        await bsLoadFill(); B.rows = rows; B.file = f.name; B.lim = 200; msgbar(""); bsDraw();
+        try {
+          const j = await api("brispotCsvSave", { file: f.name, n: rows.length, data: bsPack(rows) });
+          B.at = j.info.at; B.who = j.info.oleh; bsDraw();
+          toast(`${n0.format(rows.length)} baris dibaca dan dibagikan ke admin lain.`, 4000);
+        } catch (x) {
+          if (/Aksi tidak dikenal/.test(x.message)) msgbar("Nominatif hanya tampil di browser ini. Pasang Code.gs terbaru di Apps Script agar bisa dibuka admin lain.");
+          else msgbar("Gagal membagikan nominatif: " + x.message);
+        }
+      } catch (x) { msgbar(x.message); }
+      e.target.value = "";
       bsShowMode();
     };
     $("#bsT").onclick = e => {
@@ -927,16 +954,33 @@
         B.fill[ref] = { jadi: "", tgl: "", ket: "", os: "", ...B.fill[ref], os: v };
         bsApply(); e.target.value = row.os; e.target.classList.toggle("edit", row.os !== row.os0); bsInfo(bsSorted());
       } else B.fill[ref] = { jadi: "", tgl: "", ket: "", os: "", ...B.fill[ref], [k]: v };
+      B.lastEdit = Date.now();
       bsSave(ref, tr.querySelector(".bsst"));
     };
     bsDraw(); bsShowMode();
-    if (B.rows.length) try { await ensureInit(); await bsLoadFill(); bsDraw(); bsShowMode(); } catch (e) { msgbar(e.message); }
+    try {
+      await ensureInit();
+      try { await bsCsvLoad(); } catch (e) { if (!/Aksi tidak dikenal/.test(e.message)) throw e; }
+      if (B.rows.length) await bsLoadFill();
+      bsDraw(); bsShowMode();
+    } catch (e) { msgbar(e.message); }
+    clearInterval(B.poll);   // admin lain bekerja bersamaan: ambil perubahan mereka tiap 20 detik
+    B.poll = setInterval(async () => {
+      if (!/^#brispot/.test(location.hash) || !isAdmin() || !$("#bsT")) { clearInterval(B.poll); return; }
+      const a = document.activeElement;
+      if (document.hidden || (a && $("#bsT").contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) || Date.now() - (B.lastEdit || 0) < 8000) return;
+      try {
+        const before = JSON.stringify(B.fill), changed = await bsCsvLoad();
+        if (B.rows.length) await bsLoadFill();
+        if (changed || before !== JSON.stringify(B.fill)) { bsDraw(); bsShowMode(); }
+      } catch (e) {}
+    }, 20000);
   }
   function bsInfo(L) {
     const B = bsState();
     const sum = t => { const x = L.filter(r => r.remarks === t); return `${t}: ${n0.format(x.length)} debitur, Rp ${nf.format(x.reduce((s, r) => s + r.os, 0))} jt`; };
     const lain = B.rows.filter(r => r.remarks === "-").length;
-    $("#bsInfo").textContent = `${B.file} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) tampil bila "Status lain" dipilih` : ""}`;
+    $("#bsInfo").textContent = `${B.file}${B.at ? ` (diunggah ${B.at}${B.who ? " oleh " + B.who : ""})` : ""} · tampil ${n0.format(L.length)} dari ${n0.format(B.rows.length)} baris · ${sum("HOT LEADS")} · ${sum("WARM LEADS")}${lain ? ` · ${n0.format(lain)} baris status lain (ditolak dll.) tampil bila "Status lain" dipilih` : ""}`;
   }
   function bsDraw() {
     const B = bsState(), box = $("#bsT");
@@ -944,7 +988,7 @@
     bsDrawMs();
     $("#bsWarn").hidden = !B.offline;
     $("#bsWarn").textContent = B.offline ? "Apps Script belum diperbarui: isian hanya tersimpan di browser ini, belum di Google Sheet." : "";
-    if (!B.rows.length) { $("#bsInfo").textContent = "Belum ada file. Data debitur hanya dibaca di browser ini; yang disimpan ke server hanya kolom isian (per REFNO)."; box.innerHTML = '<p class="note">Unggah CSV untuk menampilkan nominatif.</p>'; return; }
+    if (!B.rows.length) { $("#bsInfo").textContent = "Belum ada nominatif. Unggah CSV Brispot; hasilnya tersimpan di server sehingga admin lain bisa membukanya tanpa unggah ulang."; box.innerHTML = '<p class="note">Unggah CSV untuk menampilkan nominatif.</p>'; return; }
     bsApply();
     const L = bsSorted();
     bsInfo(L);
