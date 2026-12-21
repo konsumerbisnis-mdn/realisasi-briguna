@@ -333,3 +333,6 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 @keyframes needp{50%{outline-color:rgba(245,179,1,.15)}}
 @media(prefers-reduced-motion:reduce){.pick select.need{animation:none}}
 .brx{max-width:none}#brT .xp.brx{min-width:max-content}
+/* baris kelompok (Cabang dengan CBM / Non CBM) tetap biru walau baris genap */
+.rk tbody tr.grp td,.rk tbody tr.grp:nth-child(even) td{background:#215c98;color:#fff}
+.rk tbody tr.sub td,.rk tbody tr.sub:nth-child(even) td{background:#d6e4f5}
