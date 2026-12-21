@@ -327,3 +327,9 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .rk.brt tbody tr:last-child td:last-child{border-bottom-right-radius:13px}
 .deb .c-m{grid-column:span 6}@media(min-width:1000px){.deb .c-m{grid-column:span 1}.deb .c-n{grid-column:span 3}}
 .deb .no .nobtn{display:flex;gap:6px}.deb .ring{margin-right:auto;font-size:12px;padding:2px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn)}
+.needmsg{display:none;margin:8px 0 0;font-weight:700;color:var(--warn)}
+#content.nowho .needmsg{display:block}#content.nowho #formSec{display:none}
+.pick select.need{outline:3px solid #f5b301;outline-offset:2px;animation:needp 1.2s ease-in-out infinite}
+@keyframes needp{50%{outline-color:rgba(245,179,1,.15)}}
+@media(prefers-reduced-motion:reduce){.pick select.need{animation:none}}
+.brx{max-width:none}#brT .xp.brx{min-width:max-content}

@@ -217,8 +217,8 @@
   function viewInput() {
     const mt = S.seg === "mt", j = curJ();
     $("#content").innerHTML = `
-      <div class="sec pick"><label>Nama ${SEGN[S.seg].o}<select id="who"></select></label><p class="whoinfo" id="whoInfo"></p></div>
-      <div class="sec"><div class="sech"><h2>${j === "R" ? "Realisasi" : "Rencana realisasi"} ${esc(fmtT(S.tgl))}</h2><span class="autohint"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Setiap perubahan tersimpan otomatis</span></div>
+      <div class="sec pick"><label>Nama ${SEGN[S.seg].o}<select id="who"></select></label><p class="whoinfo" id="whoInfo"></p><p class="needmsg">Klik kotak di atas lalu cari dan pilih nama Anda untuk mulai mengisi.</p></div>
+      <div class="sec" id="formSec"><div class="sech"><h2>${j === "R" ? "Realisasi" : "Rencana realisasi"} ${esc(fmtT(S.tgl))}</h2><span class="autohint"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Setiap perubahan tersimpan otomatis</span></div>
         ${j === "R" ? '<div class="plan" id="plan"></div>' : ""}
         <label class="nihil"><input type="checkbox" id="nihil"><span>Nihil <small>— tidak ada ${j === "R" ? "realisasi" : "rencana realisasi"}</small></span></label>
         <div id="debs"></div>
@@ -230,8 +230,13 @@
   }
   function fillPick() {
     const P = people().slice().sort((a, b) => a.n.localeCompare(b.n));
-    if (!P.some(p => p.id === S.who)) S.who = P[0] ? P[0].id : "";
-    $("#who").innerHTML = P.map(p => `<option value="${esc(p.id)}" ${p.id === S.who ? "selected" : ""}>${esc(p.n)} — ${esc(p.k.replace(/^KC /, ""))}</option>`).join("");
+    S.picked = S.picked || {}; S.whoBy = S.whoBy || {};
+    const guest = !isAdmin() && !S.picked[S.seg];   // tamu harus memilih namanya dulu; setelah itu tetap sama di semua menu input
+    if (guest) S.who = "";
+    else if (!isAdmin() && S.whoBy[S.seg]) S.who = S.whoBy[S.seg];
+    else if (!P.some(p => p.id === S.who)) S.who = P[0] ? P[0].id : "";
+    $("#who").classList.toggle("need", guest); $("#content").classList.toggle("nowho", guest);
+    $("#who").innerHTML = (guest ? '<option value="" selected disabled>— Pilih nama Anda —</option>' : "") + P.map(p => `<option value="${esc(p.id)}" ${p.id === S.who ? "selected" : ""}>${esc(p.n)} — ${esc(p.k.replace(/^KC /, ""))}</option>`).join("");
     loadDraft();
   }
   function whoInfo() {
@@ -331,7 +336,7 @@
     $("#add").onclick = () => { S.draft.rows.push(blank()); drawDraft(); const x = $$("#debs input[data-f=n]"); x[x.length - 1].focus(); };
     $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
     $("#ket").oninput = e => { S.draft.ket = e.target.value; changed(); };
-    $("#who").onchange = e => { flush(); S.who = e.target.value; remember(); loadDraft(); };
+    $("#who").onchange = e => { flush(); S.who = e.target.value; if (S.who) { S.picked[S.seg] = true; S.whoBy[S.seg] = S.who; } $("#who").classList.remove("need"); $("#content").classList.remove("nowho"); $("#who").querySelector("option[value='']")?.remove(); remember(); loadDraft(); };
   }
   // tabel status pengisian: semua kolom bisa diurutkan dan difilter
   const ST_COLS = () => [["k", S.seg === "mt" ? "Kanca / Unit" : "Kanca"], ["n", "Nama " + SEGN[S.seg].o], ["os", "OS nett"], ["st", "Status"]];
@@ -360,7 +365,7 @@
       box.onclick = e => {
         const so = e.target.closest("[data-sort]"), b = e.target.closest("[data-p]"), f = stState();
         if (so) { const c = so.dataset.sort; f.dir = f.by === c ? -f.dir : c === "os" ? -1 : 1; f.by = c; renderStatus(); }
-        else if (b) { flush(); S.who = b.dataset.p; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        else if (b) { flush(); S.who = b.dataset.p; S.picked = S.picked || {}; S.whoBy = S.whoBy || {}; S.picked[S.seg] = true; S.whoBy[S.seg] = S.who; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); }
       };
       box.oninput = e => { const c = e.target.dataset.flt; if (c) { stState()[c] = e.target.value; renderStatus(); } };
     }
@@ -807,7 +812,7 @@
     catch (e) { msgbar(e.message); host.innerHTML = ""; return; }
     B.plan = plan;
     const d = brCompute(seg, gr, B.tgl, plan);
-    host.innerHTML = brHTML(seg, gr, d, B.tgl);
+    host.innerHTML = brFrame(seg, gr, d, B.tgl);
     if (!B.capEdited) $("#brCap").value = brCaption(seg, gr);
     $("#brNote").textContent = `Satuan Rp juta. Rencana = Net OS dari input situs tanggal ${fmtD(B.tgl)}. Warm/Hot Leads = plafon. Pencairan Sukses: hanya yang tanggal pencairannya ${fmtD(B.tgl)} (Plaf. dan Net OS; OS yang diedit ikut Net). Gap Hot Leads = total Hot (plafon) − guidance; Gap Rencana = Net Sukses − Rencana.`
       + (d.un ? ` Tidak terpetakan: pemrakarsa di CSV yang tidak ada di daftar aktif (${d.unNames.join(", ")}).` : "");
@@ -817,12 +822,13 @@
     const n = new Date(), tg = n.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }), jm = n.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
     return `Berikut disampaikan Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} posisi ${tg} Brispot (Update ${jm} WIB). Terima Kasih`;
   }
+  const brFrame = (seg, gr, d, tgl) => `<div class="xp brx"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, tgl)}</div>`;
   async function brMakeJpg() {
     const B = bsState(), [seg, gr] = B.mode.split("-");
     if (!B.rows.length || !B.plan) throw new Error("Tabel belum siap.");
     await loadH2I();
     const host = $("#exportHost"), d = brCompute(seg, gr, B.tgl, B.plan);
-    host.innerHTML = `<div class="xp brx"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, B.tgl)}</div>`;
+    host.innerHTML = brFrame(seg, gr, d, B.tgl);
     const node = host.firstElementChild, w = node.scrollWidth, h = node.scrollHeight;
     const pr = Math.max(1, Math.min(3, Math.sqrt(26e6 / (w * h))));   // resolusi tinggi (HD)
     const cv = await window.htmlToImage.toCanvas(node, { pixelRatio: pr, backgroundColor: "#ffffff", width: w, height: h, skipFonts: true });
