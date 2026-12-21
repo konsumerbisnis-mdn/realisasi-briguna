@@ -85,6 +85,9 @@
     S.tgl = tglFor(jen());
     if (!$("#insL").options.length) fetch("instansi.json").then(r => r.json()).then(L => { $("#insL").innerHTML = L.map(x => `<option value="${esc(x)}">`).join(""); }).catch(() => {});
   }
+  const RING = /^\[Ringkasan (\d+) debitur\] ?/;
+  const jmlOf = r => { const m = RING.exec(r.n || ""); return m ? +m[1] : 1; };           // baris dari server
+  const jmlD = r => Math.min(999, Math.max(1, Math.round(+r.jml || 1)));                   // baris di formulir
   async function loadRows(force) {
     const k = S.seg + "|" + S.tgl;
     if (S.rows[k] && !force) return S.rows[k];
@@ -93,7 +96,7 @@
     (j.rows || []).forEach(r => {
       const key = r.j + "|" + r.pid, e = E[key] || (E[key] = { nihil: false, ket: "", rows: [], by: r.by, at: r.at, snap: { k: r.k, u: r.u, n: r.nm, j: r.jg } });
       e.nihil = e.nihil || r.nh; e.ket = r.ku || e.ket;
-      if (!r.nh && +r.os > 0) e.rows.push({ n: r.n || "", ins: r.ins || "", prod: r.prod, jn: r.jn, os: +r.os || 0, ket: r.ket || "", no: +r.no || 0 });
+      if (!r.nh && +r.os > 0) e.rows.push({ n: String(r.n || "").replace(RING, ""), jml: jmlOf(r), ins: r.ins || "", prod: r.prod, jn: r.jn, os: +r.os || 0, ket: r.ket || "", no: +r.no || 0 });
       if (String(r.at) > String(e.at || "")) { e.at = r.at; e.by = r.by; }
     });
     Object.values(E).forEach(e => e.rows.sort((a, b) => a.no - b.no));
@@ -206,7 +209,7 @@
   }
 
   /* ---------- input (tersimpan otomatis) ---------- */
-  const blank = () => ({ n: "", ins: "", prod: "Karya", jn: "Baru", os: "", ket: "" });
+  const blank = () => ({ n: "", jml: 1, ins: "", prod: "Karya", jn: "Baru", os: "", ket: "" });
   const curJ = () => (S.view === "inR" ? "R" : "P");
   const dKey = () => [S.seg, S.tgl, curJ(), S.who].join("|");
   const AS = { t: 0, busy: false, again: false, ver: 0, retry: 0 };   // status simpan otomatis
@@ -247,15 +250,16 @@
     const el = $("#plan"); if (!el) return;
     const e = ent("P", S.who), rs = e && !e.nihil ? e.rows : [];
     el.innerHTML = `<b>Rencana realisasi ${esc(fmtS(S.tgl))}:</b> ` + (!e ? "belum diisi." : e.nihil ? `Nihil${e.ket ? " — " + esc(e.ket) : ""}` :
-      `${rs.length} debitur · Rp ${nf.format(rs.reduce((t, r) => t + r.os, 0))} jt<ul>${rs.map(r => `<li>${esc(r.n || "(tanpa nama)")} · ${esc(r.prod)} ${esc(r.jn)} · Rp ${nf.format(r.os)} jt</li>`).join("")}</ul>`);
+      `${rs.reduce((t, r) => t + jmlD(r), 0)} debitur · Rp ${nf.format(rs.reduce((t, r) => t + r.os, 0))} jt<ul>${rs.map(r => `<li>${jmlD(r) > 1 ? jmlD(r) + " debitur (ringkasan)" : esc(r.n || "(tanpa nama)")} · ${esc(r.prod)} ${esc(r.jn)} · Rp ${nf.format(r.os)} jt</li>`).join("")}</ul>`);
   }
   function drawDraft() {
     const D = S.draft, off = D.nihil ? "disabled" : "";
     $("#nihil").checked = D.nihil; $("#ket").value = D.ket; $("#add").disabled = D.nihil;
     $("#ketReq").textContent = D.nihil ? "(wajib diisi karena Nihil)" : "";
     $("#debs").innerHTML = D.rows.map((r, i) => `<div class="deb ${D.nihil ? "off" : ""}" data-i="${i}">
-      <div class="no"><span>${i + 1}</span><button class="del" type="button" data-del="${i}" ${off}>Hapus</button></div>
-      <label class="c-n">Nama debitur<input data-f="n" value="${esc(r.n)}" maxlength="80" ${off} autocomplete="off"></label>
+      <div class="no"><span>${i + 1}</span>${jmlD(r) > 1 ? `<b class="ring">Ringkasan ${jmlD(r)} debitur</b>` : ""}<div class="nobtn">${isAdmin() && jmlD(r) > 1 ? `<button class="del" type="button" data-split="${i}" ${off}>Rincikan</button>` : ""}<button class="del" type="button" data-del="${i}" ${off}>Hapus</button></div></div>
+      ${isAdmin() ? `<label class="c-m">Jumlah debitur<input data-f="jml" type="number" inputmode="numeric" min="1" max="999" step="1" value="${jmlD(r)}" ${off}></label>` : ""}
+      <label class="c-n">Nama debitur${jmlD(r) > 1 ? " (boleh kosong)" : ""}<input data-f="n" value="${esc(r.n)}" maxlength="60" ${off} autocomplete="off"></label>
       <label class="c-i">Instansi<input data-f="ins" list="insL" value="${esc(r.ins)}" maxlength="120" ${off} placeholder="ketik untuk mencari" autocomplete="off"></label>
       <label class="c-p">Produk<select data-f="prod" ${off}>${PR.map(p => `<option ${p === r.prod ? "selected" : ""}>${p}</option>`).join("")}</select></label>
       <label class="c-j">Baru / Suplesi<select data-f="jn" ${off}>${JN.map(p => `<option ${p === r.jn ? "selected" : ""}>${p}</option>`).join("")}</select></label>
@@ -263,7 +267,7 @@
       <label class="c-k">Keterangan<input data-f="ket" value="${esc(r.ket)}" maxlength="200" ${off}></label></div>`).join("");
     sumDraft();
   }
-  function sumDraft() { const D = S.draft, rs = D.nihil ? [] : D.rows.filter(r => +r.os > 0); $("#sum").innerHTML = D.nihil ? "<b>Nihil</b>" : `${rs.length} debitur · <b>Rp ${nf.format(rs.reduce((t, r) => t + +r.os, 0))} jt</b>`; }
+  function sumDraft() { const D = S.draft, rs = D.nihil ? [] : D.rows.filter(r => +r.os > 0); $("#sum").innerHTML = D.nihil ? "<b>Nihil</b>" : `${rs.reduce((t, r) => t + jmlD(r), 0)} debitur · <b>Rp ${nf.format(rs.reduce((t, r) => t + +r.os, 0))} jt</b>`; }
   const remember = () => ls.set("rr.who", S.who);
   // validasi; baris yang benar-benar kosong diabaikan
   function check(D) {
@@ -297,12 +301,12 @@
     const prev = ent(j, p.id);
     if (!D.nihil && !v.rows.length && !prev) { delete S.drafts[key]; S.dirty = false; setSt("empty"); return; }
     const ver = AS.ver; AS.busy = true; setSt("saving");
-    const rows = v.rows.map(r => ({ n: r.n.trim(), ins: r.ins.trim(), prod: r.prod, jn: r.jn, os: +r.os, ket: (r.ket || "").trim() }));
+    const rows = v.rows.map(r => ({ n: (jmlD(r) > 1 ? `[Ringkasan ${jmlD(r)} debitur] ${r.n.trim()}` : r.n.trim()).slice(0, 80), ins: r.ins.trim(), prod: r.prod, jn: r.jn, os: +r.os, ket: (r.ket || "").trim() }));
     try {
       const res = await api("save", { tanggal: tgl, jenis: j, segmen: seg, pid: p.id, nihil: D.nihil, keterangan: D.ket.trim(), oleh: p.n, rows });
       const E = S.rows[seg + "|" + tgl] || (S.rows[seg + "|" + tgl] = {}), at = (res && res.at) || "";
       if (!D.nihil && !rows.length) delete E[j + "|" + p.id];
-      else E[j + "|" + p.id] = { nihil: D.nihil, ket: D.ket.trim(), rows: rows.map((r, i) => ({ ...r, no: i + 1 })), by: p.n, at, snap: { k: p.k, u: p.u, n: p.n, j: p.j } };
+      else E[j + "|" + p.id] = { nihil: D.nihil, ket: D.ket.trim(), rows: rows.map((r, i) => ({ ...r, jml: jmlOf(r), n: r.n.replace(RING, ""), no: i + 1 })), by: p.n, at, snap: { k: p.k, u: p.u, n: p.n, j: p.j } };
       S.db = {}; S.capEdited = false; AS.retry = 0;
       if (AS.ver === ver) delete S.drafts[key];
       if (key === dKey()) { if (AS.ver === ver) { S.dirty = false; setSt(rows.length || D.nihil ? "ok" : "empty", rows.length || D.nihil ? (at.slice(11, 16) + " · " + p.n) : ""); } renderStatus(); }
@@ -317,6 +321,12 @@
   function flush() { if (AS.t && S.dirty && document.getElementById("svst")) { clearTimeout(AS.t); AS.t = 0; autoSave(); } }
   function bindInput() {
     $("#debs").addEventListener("input", e => { const f = e.target.dataset.f; if (!f) return; S.draft.rows[+e.target.closest(".deb").dataset.i][f] = e.target.value; sumDraft(); changed(e.target.tagName === "SELECT"); });
+    $("#debs").addEventListener("click", e => {   // ringkasan 7 debitur -> 7 baris rincian (OS dibagi rata, bisa diubah)
+      const b = e.target.closest("[data-split]"); if (!b) return;
+      const i = +b.dataset.split, r = S.draft.rows[i], n = jmlD(r), each = Math.floor((+r.os / n) * 100) / 100;
+      const rows = Array.from({ length: n }, (_, k) => ({ n: k ? "" : r.n, jml: 1, ins: r.ins, prod: r.prod, jn: r.jn, os: k === n - 1 ? Math.round((+r.os - each * (n - 1)) * 100) / 100 : each, ket: r.ket }));
+      S.draft.rows.splice(i, 1, ...rows); drawDraft(); changed(true); toast(`${n} debitur dirinci. Lengkapi nama, instansi, dan OS masing-masing.`, 5000);
+    });
     $("#debs").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; S.draft.rows.splice(+b.dataset.del, 1); if (!S.draft.rows.length) S.draft.rows.push(blank()); drawDraft(); changed(true); });
     $("#add").onclick = () => { S.draft.rows.push(blank()); drawDraft(); const x = $$("#debs input[data-f=n]"); x[x.length - 1].focus(); };
     $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
@@ -379,7 +389,7 @@
       const e = ent(j, p.id), sn = e && e.snap && e.snap.k ? e.snap : null, q = { ...p, k: sn ? sn.k : p.k, u: sn ? sn.u || p.u : p.u, j: sn ? sn.j || p.j : p.j };
       const a = { p: q, e, cb: cb.has(q.k), v: {}, td: 0, to: 0 };
       PR.forEach(pr => JN.forEach(x => (a.v[pr + x] = { d: 0, o: 0 })));
-      (e && !e.nihil ? e.rows : []).forEach(r => { const c = a.v[r.prod + r.jn]; if (c) { c.d++; c.o += r.os; a.td++; a.to += r.os; } });
+      (e && !e.nihil ? e.rows : []).forEach(r => { const c = a.v[r.prod + r.jn]; if (c) { const q = jmlD(r); c.d += q; c.o += r.os; a.td += q; a.to += r.os; } });
       return a;
     });
   }
@@ -722,7 +732,7 @@
   }
   async function bsPlan(seg, tgl) {   // rencana realisasi dari input di situs, per orang
     const j = await api("list", { tanggal: tgl, segmen: seg }), m = {};
-    (j.rows || []).forEach(r => { if (r.j === "P" && !r.nh && +r.os > 0) { const a = m[r.pid] || (m[r.pid] = { d: 0, o: 0 }); a.d++; a.o += +r.os; } });
+    (j.rows || []).forEach(r => { if (r.j === "P" && !r.nh && +r.os > 0) { const a = m[r.pid] || (m[r.pid] = { d: 0, o: 0 }); a.d += jmlOf(r); a.o += +r.os; } });
     return m;
   }
   const BR_KEYS = ["pd", "po", "wd", "wo", "h1d", "h1o", "h2d", "h2o", "h3d", "h3o", "sd", "sp", "so", "gd"];
