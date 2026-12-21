@@ -778,13 +778,13 @@
     const body = (a, n, lbl) => `<tr${n === "" ? ' class="all"' : ""}><td class="n">${n}</td>${lbl}${pair(a.pd, a.po)}${pair(a.wd, a.wo, "w")}${pair(a.h1d, a.h1o, "hx")}${pair(a.h2d, a.h2o, "hx")}${pair(a.h3d, a.h3o, "hx")}${pair(hotd(a), hoto(a), "ht")}<td class="n tgt">${c(a.gd)}</td>${g(hoto(a) - a.gd)}<td class="n sk">${c(a.sd)}</td><td class="n sk">${c(a.sp)}</td><td class="n sk">${c(a.so)}</td>${g(a.so - a.po)}</tr>`;
     const lbl = a => lab.map(k => `<td class="${k === "n" ? "nm" : ""}">${esc(a[k] || "")}</td>`).join("");
     const du = (cl, x = "Plaf.") => `<th class="${cl}">Deb</th><th class="${cl}">${x}</th>`;
-    let h = `<table class="rk brt"><thead><tr><th rowspan="3">No</th>${lab.map(k => `<th rowspan="3" class="${k === "n" ? "nm" : ""}">${LN[k]}</th>`).join("")}<th class="g-tot" colspan="2" rowspan="2">Rencana Realisasi<br>${fmtD(tgl)}</th><th class="g-warm" colspan="2">WARM LEADS</th><th class="g-hot" colspan="8">Hot Leads</th><th class="g-tot" colspan="2">Target Disburse</th><th class="g-tot" colspan="3" rowspan="2">Pencairan Sukses</th><th class="g-tot gp" rowspan="3">Gap Rencana Real vs Pencairan Sukses</th></tr>
-      <tr><th class="g-k" colspan="2">Prakarsa</th><th class="g-k" colspan="2">Menunggu putusan</th><th class="g-k" colspan="2">Approved</th><th class="g-k" colspan="2">Menunggu Pencairan</th><th class="g-k" colspan="2">TOTAL</th><th class="g-k" rowspan="2">Guidance</th><th class="g-k" rowspan="2">Gap Hot Leads thd Guidance</th></tr>
-      <tr>${du("g-tot", "Net")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-tot")}<th class="g-tot">Net</th></tr></thead><tbody>`;
+    let h = `<table class="rk brt"><thead><tr><th rowspan="3">No</th>${lab.map(k => `<th rowspan="3" class="${k === "n" ? "nm" : ""}">${LN[k]}</th>`).join("")}<th class="g-tot" colspan="2" rowspan="2">Rencana Realisasi<br>${fmtD(tgl)}</th><th class="g-warm" colspan="2">WARM LEADS</th><th class="g-hot" colspan="8">Hot Leads</th><th class="g-tot" colspan="2">Target Disburse</th><th class="g-sk" colspan="3" rowspan="2">Pencairan Sukses</th><th class="g-tot gw" rowspan="3">Gap Rencana Real vs Pencairan Sukses</th></tr>
+      <tr><th class="g-k" colspan="2">Prakarsa</th><th class="g-k" colspan="2">Menunggu putusan</th><th class="g-k" colspan="2">Approved</th><th class="g-k" colspan="2">Menunggu Pencairan</th><th class="g-k" colspan="2">TOTAL</th><th class="g-k gw" rowspan="2">Guidance</th><th class="g-k gw" rowspan="2">Gap Hot Leads thd Guidance</th></tr>
+      <tr>${du("g-tot", "Net")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-k")}${du("g-sk")}<th class="g-sk">Net</th></tr></thead><tbody>`;
     h += d.rows.map((a, i) => body(a, i + 1, lbl(a))).join("");
     if (d.un) h += body(d.un, "", `<td colspan="${lab.length}" class="nm">Tidak terpetakan</td>`).replace(' class="all"', "");
     h += body(d.tot, "", `<td colspan="${lab.length}" class="nm">TOTAL RO MEDAN</td>`);
-    return h + "</tbody></table>";
+    return `<div class="brwrap">${h}</tbody></table></div>`;
   }
   async function bsRekap() {
     const B = bsState(), [seg, gr] = B.mode.split("-"), host = $("#brT");
@@ -812,12 +812,12 @@
     if (!B.rows.length || !B.plan) throw new Error("Tabel belum siap.");
     await loadH2I();
     const host = $("#exportHost"), d = brCompute(seg, gr, B.tgl, B.plan);
-    host.innerHTML = `<div class="xp brx"><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · Rp juta</p>${brHTML(seg, gr, d, B.tgl)}</div>`;
+    host.innerHTML = `<div class="xp brx"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, B.tgl)}</div>`;
     const node = host.firstElementChild, w = node.scrollWidth, h = node.scrollHeight;
-    const pr = Math.max(0.6, Math.min(2, Math.sqrt(15e6 / (w * h))));
+    const pr = Math.max(1, Math.min(3, Math.sqrt(26e6 / (w * h))));   // resolusi tinggi (HD)
     const cv = await window.htmlToImage.toCanvas(node, { pixelRatio: pr, backgroundColor: "#ffffff", width: w, height: h, skipFonts: true });
     host.innerHTML = "";
-    const blob = await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), "image/jpeg", 0.92));
+    const blob = await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), "image/jpeg", 0.95));
     return { blob, name: `brispot-rekap-${B.mode}-${B.tgl}.jpg` };
   }
   async function brJpg() { const { blob, name } = await brMakeJpg(); await dl(blob, name); toast("Gambar diunduh."); }

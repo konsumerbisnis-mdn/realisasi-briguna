@@ -301,3 +301,27 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .rk.brt tbody tr.all td.sk{background:#c6e0b4;color:#000}
 .xp.brx{padding-top:12px}.xp.brx>p{margin:0 0 8px;color:#444;font-size:13px}
 .rk.brt th.g-warm{white-space:nowrap}
+/* rekap Brispot: desain baru */
+.brwrap{display:block;border:1px solid #c9d2de;border-radius:14px;background:#fff}
+.rk.brt{border-collapse:separate;border-spacing:0;font-size:13.5px}
+.rk.brt th,.rk.brt td{padding:8px 10px;border-color:#e3e8f0}
+.rk.brt th{background:#1f3a6b;font-size:13px;border-color:rgba(255,255,255,.28)}
+.rk.brt th.g-k{background:#2d4f8f}.rk.brt th.g-tot{background:#1f3a6b}
+.rk.brt th.g-warm{background:#f5b301;color:#3b2a00}.rk.brt th.g-hot{background:#d92d20;color:#fff}
+.rk.brt th.gw,.rk.brt td.tgt{width:112px;min-width:112px;max-width:112px;box-sizing:border-box}
+.rk.brt th.gw{white-space:normal;word-break:normal}
+.rk.brt tbody tr:nth-child(even) td{background:#f5f7fb}
+.rk.brt tbody tr:nth-child(even) td.w{background:#fff1c9}
+.rk.brt tbody tr:nth-child(even) td.ht{background:#fde2dc}
+.rk.brt tbody tr:nth-child(even) td.sk{background:#dcf0e3}
+.rk.brt tbody tr.all td{background:#1f3a6b;border-color:rgba(255,255,255,.2)}
+.rk.brt tbody tr.all td.tgt{background:#1f3a6b}
+.rk.brt tbody tr.all td.w{background:#f5b301;color:#3b2a00}
+.rk.brt tbody tr.all td.hx,.rk.brt tbody tr.all td.ht{background:#d92d20}
+.rk.brt tbody tr.all td.sk{background:#bfe3cc;color:#0b2a17}
+.rk.brt th.g-sk{background:#2f7d4f}
+.xp.brx{padding:22px 24px 26px}.xp.brx h1{font-size:30px}.xp.brx>p{font-size:15px;margin:6px 0 16px}
+.rk.brt thead tr:first-child th:first-child{border-top-left-radius:13px}
+.rk.brt thead tr:first-child th:last-child{border-top-right-radius:13px}
+.rk.brt tbody tr:last-child td:first-child{border-bottom-left-radius:13px}
+.rk.brt tbody tr:last-child td:last-child{border-bottom-right-radius:13px}
