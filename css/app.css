@@ -288,3 +288,16 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 .rk.brt tbody tr.all td.w{background:#ffc000;color:#000}
 .rk.brt tbody tr.all td.ht{background:#e60000;color:#fff}
 .rk.brt tbody tr.all td.sk{background:#c6e0b4;color:#000}
+/* rekap Brispot: samakan dengan tabel Excel admin */
+.rk.brt{width:auto}
+.rk.brt th{background:#2f5597;font-size:13px;white-space:normal;line-height:1.25;border-color:#fff}
+.rk.brt th.g-k,.rk.brt th.g-tot{background:#2f5597}
+.rk.brt th.g-warm{background:#ffc000;color:#000}.rk.brt th.g-hot{background:#e60000;color:#fff}
+.rk.brt th.gp{min-width:92px}
+.rk.brt td.n{text-align:right}
+.rk.brt tbody tr.all td{background:#2f5597;color:#fff}
+.rk.brt tbody tr.all td.tgt{background:#2f5597;color:#fff}
+.rk.brt tbody tr.all td.hx,.rk.brt tbody tr.all td.ht{background:#e60000;color:#fff}
+.rk.brt tbody tr.all td.sk{background:#c6e0b4;color:#000}
+.xp.brx{padding-top:12px}.xp.brx>p{margin:0 0 8px;color:#444;font-size:13px}
+.rk.brt th.g-warm{white-space:nowrap}
