@@ -1,4 +1,4 @@
-/* Tema musiman Natal & Tahun Baru: salju turun, tumpukan salju di kotak (yang paling atas bisa
+/* Tema musiman Natal & Tahun Baru: salju turun, tumpukan salju di kotak (semua bisa
    dikerok), snowman mini yang berjalan dan berterima kasih, kembang api dan hiasan. Aktif 1 Desember s.d. 15 Januari; bisa dimatikan. */
 (() => {
   "use strict";
@@ -95,7 +95,7 @@
   }
   let lastPaint = 0;
   function drawPiles(time) {
-    const grow = time - lastPaint > 120; if (grow) lastPaint = time;
+    const grow = time - lastPaint > 66; if (grow) lastPaint = time;
     for (const [el, q] of piles) if (!el.isConnected) { q.c.remove(); piles.delete(el); }
     for (const el of boxes) {
       if (!el.isConnected) continue;
@@ -113,26 +113,28 @@
       if (q.x !== x || q.y !== y) { q.x = x; q.y = y; q.c.style.left = x + "px"; q.c.style.top = y + "px"; }
       if (grow) { // salju menumpuk pelan-pelan
         const p = q.p, k = 1 + Math.floor(Math.random() * Math.max(1, p.length - 2));
-        if (p[k] < MAX) { p[k] += 1.5; p[k - 1] += .6; p[k + 1] += .6; q.dirty = true; }
+        if (p[k] < MAX) { p[k] += 2; p[k - 1] += .8; p[k + 1] += .8; q.dirty = true; }
       }
       if (q.dirty) paint(q);
     }
   }
 
-  /* ---------- kerok salju: hanya pada kotak paling atas ---------- */
+  /* ---------- kerok salju: semua kotak ---------- */
   let puffs = [], lastX = null;
   function sweep(x, y) {
     if (!on) return;
     const dx = lastX === null ? 0 : x - lastX;
     lastX = x;
-    const el = $(".pagehead"); if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (r.top < headH() + 4 || y < r.top - 26 || y > r.top + 12 || x < r.left || x > r.right) return;
-    const q = pileOf(el, r.width), p = q.p, c = Math.round((x - r.left - 14) / STEP);
-    for (let i = c - 3; i <= c + 3; i++) {
-      if (i < 0 || i >= p.length || p[i] < 1) continue;
-      p[i] *= .25; q.dirty = true;
-      if (Math.random() < .6) puffs.push({ x: r.left + 14 + i * STEP, y: r.top - rnd(2, 10), vx: dx * .1 + rnd(-1.2, 1.2), vy: rnd(-2.4, -.4), r: rnd(1.5, 3), t: 40 });
+    const top = headH();
+    for (const el of boxes) {
+      const r = el.getBoundingClientRect();
+      if (r.top < top + 4 || y < r.top - 26 || y > r.top + 12 || x < r.left || x > r.right) continue;
+      const q = pileOf(el, r.width), p = q.p, c = Math.round((x - r.left - 14) / STEP);
+      for (let i = c - 3; i <= c + 3; i++) {
+        if (i < 0 || i >= p.length || p[i] < 1) continue;
+        p[i] *= .25; q.dirty = true;
+        if (Math.random() < .6) puffs.push({ x: r.left + 14 + i * STEP, y: r.top - rnd(2, 10), vx: dx * .1 + rnd(-1.2, 1.2), vy: rnd(-2.4, -.4), r: rnd(1.5, 3), t: 40 });
+      }
     }
   }
   addEventListener("pointermove", e => { if (e.pointerType !== "touch") sweep(e.clientX, e.clientY); }, { passive: true });
@@ -144,27 +146,24 @@
   const man = document.createElement("div"); man.className = "mini"; man.innerHTML = SNOWMAN; man.setAttribute("aria-hidden", "true");
   const say = document.createElement("div"); say.className = "say"; say.setAttribute("role", "status"); say.hidden = true;
   layer.append(man, say);
-  let mx = rnd(120, 400), dir = 1, talkUntil = 0, lastT = 0, floorY = 0;
+  let mx = rnd(120, 400), dir = 1, talkUntil = 0, lastT = 0;
   function walk(time) {
     const dt = Math.min(50, time - lastT || 16); lastT = time;
     const talking = time < talkUntil;
     if (!talking && !say.hidden) say.hidden = true;
-    // lantai tetap: tepi bawah layar, di atas menu HP; di halaman input diberi ruang setinggi bilah simpan
-    const nav = $("#bnav"); let f = H - (nav && getComputedStyle(nav).display !== "none" ? nav.offsetHeight : 0) - 2;
-    const bar = $(".savebar");
-    if (bar) f -= bar.offsetHeight;
-    floorY = f;
     const m = $("#main").getBoundingClientRect(), min = Math.max(4, m.left + 8), max = Math.max(min, Math.min(W, m.right) - 54);
     if (!talking && !calm) mx += dir * dt * .035;
     if (mx >= max) { mx = max; dir = -1; } else if (mx <= min) { mx = min; dir = 1; }
-    man.style.transform = `translate(${mx}px,${f - 52}px)`;
+    man.style.transform = `translateX(${mx}px)`;
     man.firstChild.style.transform = `scaleX(${dir})`;
-    man.classList.toggle("walk", !talking && !calm);
     const a = document.activeElement;
-    man.classList.toggle("dim", !talking && W < 861 && !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+    // memudar saat mengetik di HP, atau saat lewat di depan bilah simpan, agar tulisannya tetap terbaca
+    const bar = $(".savebar"), box = man.getBoundingClientRect(), b = bar && bar.getBoundingClientRect();
+    const covering = !!b && b.top < box.bottom - 8 && b.bottom > box.top + 8;
+    man.classList.toggle("dim", !talking && (covering || (W < 861 && !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))));
     if (!say.hidden) {
       const w = say.offsetWidth, left = Math.max(8, Math.min(W - w - 8, mx + 20 - w / 2));
-      say.style.transform = `translate(${left}px,${f - 58 - say.offsetHeight}px)`;
+      say.style.transform = `translateX(${left}px)`;
       say.style.setProperty("--tail", Math.max(12, Math.min(w - 12, mx + 20 - left)) + "px");
     }
   }
@@ -183,7 +182,7 @@
       if (reached) {
         speak(`Terima kasih! Selamat Hari Natal & Tahun Baru ${YEAR} 🎄`);
         const x = Math.max(60, Math.min(W - 60, mx + 20));
-        burst(x, floorY - 150); setTimeout(() => burst(x + 50, floorY - 190), 300);
+        burst(x, H - 220); setTimeout(() => burst(x + 50, H - 260), 300);
       } else speak("Terima kasih sudah mengisi 🙏");
     }, 2500);
   });
