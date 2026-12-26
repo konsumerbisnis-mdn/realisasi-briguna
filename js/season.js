@@ -57,38 +57,65 @@
   const newFlake = top => ({ x: rnd(0, W), y: top ? rnd(-20, H) : -8, r: rnd(1.2, 3.6), v: rnd(.35, 1.1), p: rnd(0, 6.3) });
   for (let i = 0, n = calm ? 0 : innerWidth < 861 ? 45 : 100; i < n; i++) flakes.push(newFlake(true));
 
-  /* ---------- tumpukan salju di atas kotak ---------- */
-  const STEP = 6, MAX = 13;
-  const piles = new WeakMap();
+  /* ---------- tumpukan salju di atas kotak ----------
+     Tiap kotak punya kanvas sendiri pada koordinat halaman (bukan layar), sehingga browser
+     menggulirnya bersamaan dengan kotaknya: tidak tertinggal saat halaman naik turun. */
+  const STEP = 6, MAX = 13, LIFT = 16;
+  const piles = new Map();
   let boxes = [];
   const findBoxes = () => { boxes = [...document.querySelectorAll(".pagehead,.content .sec,.content .tile")]; };
   function pileOf(el, w) {
     const n = Math.max(2, Math.floor((w - 28) / STEP));
-    let p = piles.get(el);
-    if (!p || p.length !== n) {
-      const ph = rnd(0, 9);
-      p = Array.from({ length: n }, (_, i) => 5 + 2.5 * Math.sin(i / 5 + ph) + rnd(0, 2));
-      piles.set(el, p);
+    let q = piles.get(el);
+    if (!q) {
+      const c = document.createElement("canvas"); c.className = "pile"; c.setAttribute("aria-hidden", "true");
+      document.body.append(c);
+      q = { c, g: c.getContext("2d"), p: [], w: 0, x: null, y: null, dirty: true };
+      piles.set(el, q);
     }
-    return p;
+    if (q.p.length !== n) {
+      const ph = rnd(0, 9);
+      q.p = Array.from({ length: n }, (_, i) => 5 + 2.5 * Math.sin(i / 5 + ph) + rnd(0, 2));
+      q.dirty = true;
+    }
+    return q;
   }
   const headH = () => { const h = $(".hero-top"); return h ? h.getBoundingClientRect().bottom : 0; };
-  function drawPiles(top) {
-    ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(96,146,205,.65)"; ctx.lineWidth = 1.2;
+  function paint(q) {
+    const { g, p } = q;
+    g.clearRect(0, 0, q.w, LIFT + 4);
+    g.fillStyle = "#fff"; g.strokeStyle = "rgba(96,146,205,.65)"; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(14, LIFT + 2);
+    for (let i = 0; i < p.length; i++) {
+      const x = 14 + i * STEP, h = Math.min(MAX, p[i]), nh = Math.min(MAX, p[i + 1] ?? 0);
+      g.quadraticCurveTo(x, LIFT - h, x + STEP / 2, LIFT - (h + nh) / 2);
+    }
+    g.lineTo(14 + p.length * STEP, LIFT + 2); g.closePath(); g.fill(); g.stroke();
+    q.dirty = false;
+  }
+  let lastPaint = 0;
+  function drawPiles(time) {
+    const grow = time - lastPaint > 120; if (grow) lastPaint = time;
+    for (const [el, q] of piles) if (!el.isConnected) { q.c.remove(); piles.delete(el); }
     for (const el of boxes) {
+      if (!el.isConnected) continue;
       const r = el.getBoundingClientRect();
-      if (!r.width || r.top < top + 4 || r.top > H) continue;
-      const p = pileOf(el, r.width);
-      // salju menumpuk pelan-pelan
-      const k = 1 + Math.floor(Math.random() * (p.length - 2));
-      if (p[k] < MAX) { p[k] += .5; p[k - 1] += .2; p[k + 1] += .2; }
-      const x0 = r.left + 14;
-      ctx.beginPath(); ctx.moveTo(x0, r.top + 2);
-      for (let i = 0; i < p.length; i++) {
-        const x = x0 + i * STEP, nx = x + STEP, h = Math.min(MAX, p[i]), nh = Math.min(MAX, p[i + 1] ?? 0);
-        ctx.quadraticCurveTo(x, r.top - h, (x + nx) / 2, r.top - (h + nh) / 2);
+      if (!r.width) { const old = piles.get(el); if (old) old.c.hidden = true; continue; }
+      const q = pileOf(el, r.width), w = Math.round(r.width);
+      q.c.hidden = false;
+      if (q.w !== w) {
+        const k = Math.min(2, devicePixelRatio || 1); q.w = w;
+        q.c.width = w * k; q.c.height = (LIFT + 4) * k; q.c.style.width = w + "px"; q.c.style.height = LIFT + 4 + "px";
+        q.g.setTransform(k, 0, 0, k, 0, 0); q.dirty = true;
       }
-      ctx.lineTo(x0 + p.length * STEP, r.top + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // posisi halaman hanya berubah bila tata letak berubah, tidak saat digulir
+      const x = Math.round(r.left + scrollX), y = Math.round(r.top + scrollY - LIFT);
+      if (q.x !== x || q.y !== y) { q.x = x; q.y = y; q.c.style.left = x + "px"; q.c.style.top = y + "px"; }
+      if (grow) { // salju menumpuk pelan-pelan
+        const p = q.p, k = 1 + Math.floor(Math.random() * Math.max(1, p.length - 2));
+        if (p[k] < MAX) { p[k] += 1.5; p[k - 1] += .6; p[k + 1] += .6; q.dirty = true; }
+      }
+      if (q.dirty) paint(q);
     }
   }
 
@@ -101,10 +128,10 @@
     const el = $(".pagehead"); if (!el) return;
     const r = el.getBoundingClientRect();
     if (r.top < headH() + 4 || y < r.top - 26 || y > r.top + 12 || x < r.left || x > r.right) return;
-    const p = pileOf(el, r.width), c = Math.round((x - r.left - 14) / STEP);
+    const q = pileOf(el, r.width), p = q.p, c = Math.round((x - r.left - 14) / STEP);
     for (let i = c - 3; i <= c + 3; i++) {
       if (i < 0 || i >= p.length || p[i] < 1) continue;
-      p[i] *= .25;
+      p[i] *= .25; q.dirty = true;
       if (Math.random() < .6) puffs.push({ x: r.left + 14 + i * STEP, y: r.top - rnd(2, 10), vx: dx * .1 + rnd(-1.2, 1.2), vy: rnd(-2.4, -.4), r: rnd(1.5, 3), t: 40 });
     }
   }
@@ -122,10 +149,10 @@
     const dt = Math.min(50, time - lastT || 16); lastT = time;
     const talking = time < talkUntil;
     if (!talking && !say.hidden) say.hidden = true;
-    // lantai: tepi bawah layar, di atas menu HP dan di atas bilah simpan bila sedang menempel di bawah
+    // lantai tetap: tepi bawah layar, di atas menu HP; di halaman input diberi ruang setinggi bilah simpan
     const nav = $("#bnav"); let f = H - (nav && getComputedStyle(nav).display !== "none" ? nav.offsetHeight : 0) - 2;
     const bar = $(".savebar");
-    if (bar) { const b = bar.getBoundingClientRect(); if (b.height && b.top < f && b.bottom > f - 62) f = b.top; }
+    if (bar) f -= bar.offsetHeight;
     floorY = f;
     const m = $("#main").getBoundingClientRect(), min = Math.max(4, m.left + 8), max = Math.max(min, Math.min(W, m.right) - 54);
     if (!talking && !calm) mx += dir * dt * .035;
@@ -203,7 +230,7 @@
     raf = requestAnimationFrame(frame);
     if (time - lastFind > 500) { findBoxes(); lastFind = time; }
     ctx.clearRect(0, 0, W, H);
-    drawPiles(headH());
+    drawPiles(time);
     const dark = root.dataset.theme === "dark";
     ctx.fillStyle = dark ? "rgba(255,255,255,.85)" : "#fff";
     ctx.strokeStyle = "rgba(96,146,205,.6)"; ctx.lineWidth = .8;
