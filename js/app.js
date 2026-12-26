@@ -367,6 +367,7 @@
       if (!D.nihil && !rows.length) delete E[j + "|" + p.id];
       else E[j + "|" + p.id] = { nihil: D.nihil, ket: D.ket.trim(), rows: rows.map((r, i) => ({ ...r, jml: jmlOf(r), n: r.n.replace(RING, ""), no: i + 1 })), by: p.n, at, snap: { k: p.k, u: p.u, n: p.n, j: p.j } };
       S.db = {}; S.capEdited = false; AS.retry = 0;
+      if (D.nihil || rows.length) dispatchEvent(new CustomEvent("rr:saved", { detail: { key: [seg, j, tgl, p.id].join("|"), nihil: D.nihil, os: rows.reduce((t, r) => t + r.os, 0), guidance: gd(p.id) } }));
       if (AS.ver === ver) delete S.drafts[key];
       if (key === dKey()) { if (AS.ver === ver) { S.dirty = false; setSt(rows.length || D.nihil ? "ok" : "empty", rows.length || D.nihil ? (at.slice(11, 16) + " · " + p.n) : ""); } renderStatus(); }
     } catch (e) {

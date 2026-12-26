@@ -451,11 +451,16 @@ dialog{border-radius:18px}
 .ny,.xm,.xm-hat{display:none}
 #seasonBtn[aria-pressed=false]{opacity:.5}
 html:not(.xmas) #snowCv,html:not(.xmas) #snowLayer{display:none}
-.sball,.sman{position:absolute;left:0;top:0;pointer-events:auto;cursor:grab;touch-action:none;user-select:none}
-.sball:active,.sman:active{cursor:grabbing}
-.sball{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 45%,#cfe2f7);border:1.5px solid #8fb6e0;box-shadow:0 5px 10px rgba(20,60,110,.25)}
-.sman{width:84px;height:134px}.sman svg{width:100%;height:100%;stroke:none;fill:initial;filter:drop-shadow(0 4px 6px rgba(20,60,110,.3))}
-.snowhint{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:max-content;max-width:90vw;background:#0b4f8a;color:#fff;padding:9px 16px;border-radius:999px;font-weight:700;font-size:13px;box-shadow:0 8px 20px rgba(0,0,0,.3);text-align:center}
+.mini{position:absolute;left:0;top:0;width:42px;height:52px;transition:opacity .3s}
+.mini svg{width:100%;height:100%;stroke:none;fill:initial;overflow:visible;filter:drop-shadow(0 2px 3px rgba(20,60,110,.3))}
+.mini.dim{opacity:.15}
+.mini.walk{animation:waddle .7s ease-in-out infinite}
+.mini.walk .ft1{animation:step .7s ease-in-out infinite}
+.mini.walk .ft2{animation:step .7s ease-in-out -.35s infinite}
+@keyframes waddle{0%,100%{rotate:-4deg}50%{rotate:4deg}}
+@keyframes step{0%,100%{translate:0 0}50%{translate:3px -3px}}
+.say{position:absolute;left:0;top:0;width:max-content;max-width:min(230px,80vw);background:#fff;color:#14325c;border:1.5px solid #8fb6e0;border-radius:14px;padding:8px 12px;font-weight:700;font-size:13px;line-height:1.35;text-align:center;box-shadow:0 6px 16px rgba(20,60,110,.22)}
+.say::after{content:"";position:absolute;left:var(--tail,50%);bottom:-6px;width:10px;height:10px;margin-left:-5px;background:#fff;border:solid #8fb6e0;border-width:0 1.5px 1.5px 0;rotate:45deg}
 .xmas .hero-top{background:linear-gradient(115deg,#0d2f66,#1f5aa8 55%,#0d2f66)}
 .xmas .phbar{position:relative;background:radial-gradient(circle,rgba(255,255,255,.35) 1px,transparent 1.6px) 0 0/34px 34px,linear-gradient(115deg,#8e1b23 0%,#c62f37 45%,#1d7a4a 100%)}
 .xmas .ny{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,213,74,.7);background:rgba(0,0,0,.25);color:#fff;border-radius:999px;min-height:36px;padding:0 14px;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
@@ -486,6 +491,8 @@ html:not(.xmas) #snowCv,html:not(.xmas) #snowLayer{display:none}
   .bread{padding-right:52px}
   .xmas .deco{right:8px}.deco .xm-bell,.deco .xm-gift{display:none}.xm-tree{width:36px;height:45px}
   .xmas .phbar>p,.xmas .phbar>h1{padding-right:44px}
-  .snowhint{bottom:160px}
 }
-@media (prefers-reduced-motion:reduce){.lights i,.xm-bell{animation:none}}
+@media (prefers-reduced-motion:reduce){.lights i,.xm-bell,.mini,.mini .ft{animation:none!important}}
+
+/* HP: bilah simpan menempel di atas menu bawah, tidak tertutup */
+@media (max-width:860px){.savebar{bottom:calc(61px + env(safe-area-inset-bottom))}}

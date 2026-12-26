@@ -1,5 +1,5 @@
-/* Tema musiman Natal & Tahun Baru: salju turun, tumpukan salju di kotak (bisa diusap jadi bola,
-   2 bola jadi snowman), kembang api dan hiasan. Aktif 1 Desember s.d. 15 Januari; bisa dimatikan. */
+/* Tema musiman Natal & Tahun Baru: salju turun, tumpukan salju di kotak (yang paling atas bisa
+   dikerok), snowman mini yang berjalan dan berterima kasih, kembang api dan hiasan. Aktif 1 Desember s.d. 15 Januari; bisa dimatikan. */
 (() => {
   "use strict";
   const now = new Date(), M = now.getMonth(), D = now.getDate();
@@ -20,7 +20,7 @@
   const BELL = svg("0 0 40 40", '<path fill="#ffca28" d="M20 6c-8 0-10 8-10 14 0 6-4 8-5 11h30c-1-3-5-5-5-11 0-6-2-14-10-14z"/><circle cx="20" cy="34" r="4" fill="#ffb300"/><path fill="#d32f2f" d="M20 7 11 2v9zM20 7l9-5v9z"/><circle cx="20" cy="7" r="3" fill="#e53935"/>', "xm xm-bell");
   const HAT = svg("0 0 40 32", '<path fill="#d32f2f" d="M5 26C9 10 20 2 30 6c5 2 6 8 6 13l-5-6c-2 6-2 9-1 13z"/><rect x="2" y="23" width="31" height="8" rx="4" fill="#fff" stroke="#c7d6ea"/><circle cx="35" cy="19" r="4.5" fill="#fff" stroke="#c7d6ea"/>', "xm-hat");
   const FLAKE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 3.5 12 6l3-2.5M9 20.5 12 18l3 2.5"/></svg>';
-  const SNOWMAN = '<svg viewBox="0 0 70 112" aria-hidden="true"><g stroke="#6b4a2b" stroke-width="3" stroke-linecap="round"><path d="M14 66 2 52M5 56l-4-1M56 66l12-14M65 56l4-1"/></g><circle cx="35" cy="80" r="30" fill="#fff" stroke="#9fc0e6" stroke-width="2"/><circle cx="35" cy="37" r="21" fill="#fff" stroke="#9fc0e6" stroke-width="2"/><rect x="17" y="54" width="36" height="8" rx="4" fill="#d32f2f"/><path d="M42 58l8 18-9 2-5-17z" fill="#d32f2f"/><rect x="20" y="17" width="30" height="5" rx="2" fill="#222"/><rect x="25" y="2" width="20" height="17" rx="2" fill="#222"/><rect x="25" y="13" width="20" height="4" fill="#d32f2f"/><circle cx="28" cy="33" r="2.6" fill="#222"/><circle cx="42" cy="33" r="2.6" fill="#222"/><path d="M35 38l17 4-17 3z" fill="#fb8c00"/><path d="M27 48q8 5 16 0" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round"/><g fill="#222"><circle cx="35" cy="72" r="3"/><circle cx="35" cy="84" r="3"/><circle cx="35" cy="96" r="3"/></g></svg>';
+  const SNOWMAN = '<svg viewBox="0 0 48 60" aria-hidden="true"><g class="ft ft1"><ellipse cx="17" cy="56" rx="7" ry="3.5" fill="#2b3442"/></g><g class="ft ft2"><ellipse cx="31" cy="56" rx="7" ry="3.5" fill="#2b3442"/></g><path class="arm" d="M12 36 3 29M36 36l9-7" stroke="#6b4a2b" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="24" cy="42" r="13.5" fill="#fff" stroke="#8fb6e0" stroke-width="1.4"/><circle cx="24" cy="21" r="11" fill="#fff" stroke="#8fb6e0" stroke-width="1.4"/><rect x="14" y="29" width="20" height="5" rx="2.5" fill="#d32f2f"/><path d="M29 32l4 10-5 1-2-10z" fill="#d32f2f"/><path d="M13 14C15 3 27 0 33 6c2 2 4 5 4 9l-5-4v3z" fill="#d32f2f"/><rect x="12" y="11" width="23" height="5" rx="2.5" fill="#fff" stroke="#c7d6ea"/><circle cx="37" cy="16" r="3" fill="#fff" stroke="#c7d6ea"/><circle cx="21" cy="21" r="1.7" fill="#222"/><circle cx="29" cy="21" r="1.7" fill="#222"/><path d="M25 23.5 34 26l-9 1.5z" fill="#fb8c00"/><circle cx="24" cy="39" r="1.6" fill="#222"/><circle cx="24" cy="46" r="1.6" fill="#222"/></svg>';
 
   /* ---------- kerangka ---------- */
   const cv = document.createElement("canvas"); cv.id = "snowCv"; cv.setAttribute("aria-hidden", "true");
@@ -92,85 +92,74 @@
     }
   }
 
-  /* ---------- usap salju jadi bola ---------- */
-  const FULL = 420; // banyak salju untuk satu bola
-  let hand = 0, hx = 0, hy = 0, lastX = null, lastY = null, puffs = [];
-  const handR = () => 5 + 23 * Math.sqrt(Math.min(1, hand / FULL));
+  /* ---------- kerok salju: hanya pada kotak paling atas ---------- */
+  let puffs = [], lastX = null;
   function sweep(x, y) {
     if (!on) return;
-    const dx = lastX === null ? 0 : x - lastX, dy = lastY === null ? 0 : y - lastY;
-    lastX = hx = x; lastY = hy = y;
-    const top = headH();
-    for (const el of boxes) {
-      const r = el.getBoundingClientRect();
-      if (r.top < top + 4 || y < r.top - 26 || y > r.top + 12 || x < r.left || x > r.right) continue;
-      const p = pileOf(el, r.width), c = Math.round((x - r.left - 14) / STEP);
-      for (let i = c - 3; i <= c + 3; i++) {
-        if (i < 0 || i >= p.length || p[i] < 1) continue;
-        const take = p[i] * .7; p[i] -= take; hand += take;
-        if (Math.random() < .35) puffs.push({ x: r.left + 14 + i * STEP, y: r.top - rnd(2, 10), vx: dx * .08 + rnd(-1, 1), vy: rnd(-2.2, -.4), r: rnd(1.5, 3), t: 40 });
-      }
+    const dx = lastX === null ? 0 : x - lastX;
+    lastX = x;
+    const el = $(".pagehead"); if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < headH() + 4 || y < r.top - 26 || y > r.top + 12 || x < r.left || x > r.right) return;
+    const p = pileOf(el, r.width), c = Math.round((x - r.left - 14) / STEP);
+    for (let i = c - 3; i <= c + 3; i++) {
+      if (i < 0 || i >= p.length || p[i] < 1) continue;
+      p[i] *= .25;
+      if (Math.random() < .6) puffs.push({ x: r.left + 14 + i * STEP, y: r.top - rnd(2, 10), vx: dx * .1 + rnd(-1.2, 1.2), vy: rnd(-2.4, -.4), r: rnd(1.5, 3), t: 40 });
     }
-    if (hand >= FULL) { hand = 0; addBall(x, y); }
   }
-  addEventListener("pointermove", e => { if (e.pointerType !== "touch" && !e.buttons) sweep(e.clientX, e.clientY); }, { passive: true });
+  addEventListener("pointermove", e => { if (e.pointerType !== "touch") sweep(e.clientX, e.clientY); }, { passive: true });
   addEventListener("touchmove", e => sweep(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-  addEventListener("touchend", () => { lastX = lastY = null; }, { passive: true });
+  addEventListener("touchend", () => { lastX = null; }, { passive: true });
 
-  /* ---------- bola salju dan snowman ---------- */
-  let things = [], hinted = false;
-  const floor = () => { const n = $("#bnav"); return H - (n && getComputedStyle(n).display !== "none" ? n.offsetHeight : 0) - 6; };
-  const place = t => { t.el.style.transform = `translate(${t.x}px,${t.y}px)`; };
-  function hint(msg) {
-    const h = document.createElement("div"); h.className = "snowhint"; h.textContent = msg;
-    layer.append(h); setTimeout(() => h.remove(), 5000);
-  }
-  function make(type, x, y) {
-    const w = type === "ball" ? 56 : 84, h = type === "ball" ? 56 : 134;
-    const el = document.createElement("div"); el.className = "s" + type;
-    el.title = type === "ball" ? "Geser ke bola lain untuk membuat snowman" : "Geser untuk memindahkan · klik dua kali untuk menghapus";
-    if (type === "man") el.innerHTML = SNOWMAN;
-    layer.append(el);
-    const t = { type, el, w, h, x: Math.max(0, Math.min(W - w, x - w / 2)), y: y - h / 2, vy: 0, held: false };
-    things.push(t); place(t);
-    let ox = 0, oy = 0;
-    el.addEventListener("pointerdown", e => { e.preventDefault(); t.held = true; t.vy = 0; ox = e.clientX - t.x; oy = e.clientY - t.y; el.setPointerCapture(e.pointerId); });
-    el.addEventListener("pointermove", e => { if (t.held) { t.x = e.clientX - ox; t.y = e.clientY - oy; place(t); } });
-    const drop = () => { if (!t.held) return; t.held = false; if (t.type === "ball") merge(t); };
-    el.addEventListener("pointerup", drop); el.addEventListener("pointercancel", drop);
-    el.addEventListener("dblclick", () => remove(t));
-    return t;
-  }
-  function remove(t) { t.el.remove(); things = things.filter(o => o !== t); }
-  function addBall(x, y) {
-    const balls = things.filter(t => t.type === "ball");
-    if (balls.length >= 5) remove(balls[0]);
-    make("ball", x, y);
-    if (!hinted) { hinted = true; hint(balls.length ? "Geser satu bola ke bola lainnya untuk membuat snowman ⛄" : "Bola salju jadi! Usap lagi untuk membuat bola kedua."); }
-    else if (balls.length === 1) hint("Geser satu bola ke bola lainnya untuk membuat snowman ⛄");
-  }
-  function merge(a) {
-    // ditaruh di atas atau menempel bola lain = ditumpuk
-    const b = things.find(o => o !== a && o.type === "ball" && Math.abs(o.x - a.x) < 52 && a.y < o.y + 40);
-    if (!b) return;
-    const x = b.x + b.w / 2, y = b.y;
-    remove(a); remove(b);
-    const men = things.filter(t => t.type === "man");
-    if (men.length >= 6) remove(men[0]);
-    make("man", x, y);
-    burst(x, Math.max(80, y - 80));
-  }
-  function fall() {
-    const f = floor();
-    for (const t of things) {
-      if (t.held) continue;
-      const g = f - t.h;
-      if (t.y < g) { t.vy += .45; t.y = Math.min(g, t.y + t.vy); }
-      else { t.y = g; t.vy = 0; }
-      t.x = Math.max(0, Math.min(W - t.w, t.x));
-      place(t);
+  /* ---------- snowman mini yang berjalan di bagian bawah ----------
+     pointer-events none: tidak pernah menghalangi klik atau ketikan */
+  const man = document.createElement("div"); man.className = "mini"; man.innerHTML = SNOWMAN; man.setAttribute("aria-hidden", "true");
+  const say = document.createElement("div"); say.className = "say"; say.setAttribute("role", "status"); say.hidden = true;
+  layer.append(man, say);
+  let mx = rnd(120, 400), dir = 1, talkUntil = 0, lastT = 0, floorY = 0;
+  function walk(time) {
+    const dt = Math.min(50, time - lastT || 16); lastT = time;
+    const talking = time < talkUntil;
+    if (!talking && !say.hidden) say.hidden = true;
+    // lantai: tepi bawah layar, di atas menu HP dan di atas bilah simpan bila sedang menempel di bawah
+    const nav = $("#bnav"); let f = H - (nav && getComputedStyle(nav).display !== "none" ? nav.offsetHeight : 0) - 2;
+    const bar = $(".savebar");
+    if (bar) { const b = bar.getBoundingClientRect(); if (b.height && b.top < f && b.bottom > f - 62) f = b.top; }
+    floorY = f;
+    const m = $("#main").getBoundingClientRect(), min = Math.max(4, m.left + 8), max = Math.max(min, Math.min(W, m.right) - 54);
+    if (!talking && !calm) mx += dir * dt * .035;
+    if (mx >= max) { mx = max; dir = -1; } else if (mx <= min) { mx = min; dir = 1; }
+    man.style.transform = `translate(${mx}px,${f - 52}px)`;
+    man.firstChild.style.transform = `scaleX(${dir})`;
+    man.classList.toggle("walk", !talking && !calm);
+    const a = document.activeElement;
+    man.classList.toggle("dim", !talking && W < 861 && !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+    if (!say.hidden) {
+      const w = say.offsetWidth, left = Math.max(8, Math.min(W - w - 8, mx + 20 - w / 2));
+      say.style.transform = `translate(${left}px,${f - 58 - say.offsetHeight}px)`;
+      say.style.setProperty("--tail", Math.max(12, Math.min(w - 12, mx + 20 - left)) + "px");
     }
   }
+  function speak(text) {
+    say.textContent = text; say.hidden = false; talkUntil = performance.now() + 7000;
+  }
+  // ucapan setelah isian tersimpan; sekali untuk tiap keadaan agar tidak berulang saat mengetik
+  const said = new Set(); let wait = 0;
+  addEventListener("rr:saved", e => {
+    clearTimeout(wait);
+    if (!on) return;
+    const d = e.detail, reached = !d.nihil && d.guidance > 0 && d.os >= d.guidance, key = d.key + "|" + reached;
+    wait = setTimeout(() => {
+      if (said.has(key)) return;
+      said.add(key);
+      if (reached) {
+        speak(`Terima kasih! Selamat Hari Natal & Tahun Baru ${YEAR} 🎄`);
+        const x = Math.max(60, Math.min(W - 60, mx + 20));
+        burst(x, floorY - 150); setTimeout(() => burst(x + 50, floorY - 190), 300);
+      } else speak("Terima kasih sudah mengisi 🙏");
+    }, 2500);
+  });
 
   /* ---------- kembang api ---------- */
   let sparks = [], rockets = [], nextShot = 0;
@@ -229,13 +218,8 @@
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.3); ctx.fill(); ctx.stroke();
       return s.t > 0;
     });
-    if (hand > 8) { // bola yang sedang dikumpulkan mengikuti kursor
-      const r = handR();
-      ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(96,146,205,.85)"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(hx + r * .6, hy + r + 8, r, 0, 6.3); ctx.fill(); ctx.stroke();
-    }
     fireworks(time);
-    fall();
+    walk(time);
   }
 
   function apply() {
@@ -245,7 +229,7 @@
     btn.setAttribute("aria-label", btn.title);
     cancelAnimationFrame(raf); raf = 0;
     if (on) { findBoxes(); raf = requestAnimationFrame(frame); }
-    else { ctx.clearRect(0, 0, W, H); hand = 0; sparks = []; rockets = []; puffs = []; }
+    else { ctx.clearRect(0, 0, W, H); sparks = []; rockets = []; puffs = []; clearTimeout(wait); say.hidden = true; talkUntil = 0; }
   }
   btn.addEventListener("click", () => { on = !on; set(on ? "on" : "off"); apply(); });
   apply();
