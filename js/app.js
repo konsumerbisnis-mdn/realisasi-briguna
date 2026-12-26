@@ -18,6 +18,9 @@
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     lock: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
     arrow: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+    flag: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+    video: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>'
   };
   const DEF_CAP = {
@@ -42,7 +45,7 @@
   const msgbar = m => { const b = $("#msgbar"); b.textContent = m || ""; b.hidden = !m; };
 
   /* ---------------- tema ---------------- */
-  const curTheme = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  const curTheme = () => document.documentElement.dataset.theme || "light";
   function themeLabel() { const d = curTheme() === "dark"; $("#themeBtn span").textContent = d ? "Mode terang" : "Mode gelap"; }
   const toggleTheme = () => { const t = curTheme() === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; ls.set("rr.theme", t); themeLabel(); };
   $("#themeBtn").onclick = toggleTheme; $("#themeBtn2").onclick = toggleTheme; themeLabel();
@@ -51,6 +54,21 @@
   const setSide = hide => { $(".shell").classList.toggle("noside", hide); $("#sideBtn").setAttribute("aria-expanded", !hide); ls.set("rr.side", hide ? "0" : null); };
   $("#sideBtn").onclick = () => setSide(!$(".shell").classList.contains("noside"));
   setSide(ls.get("rr.side") === "0");
+  const closeFly = () => $$(".snav .grp.fly").forEach(g => g.classList.remove("fly"));
+  document.addEventListener("click", e => {
+    const p = e.target.closest(".snav .parent");
+    if (p && $(".shell").classList.contains("noside") && matchMedia("(min-width:861px)").matches) {
+      e.preventDefault();
+      const g = p.parentNode, was = g.classList.contains("fly");
+      closeFly();
+      if (!was) {
+        g.classList.add("fly");
+        const sub = g.querySelector(".sub"), r = p.getBoundingClientRect();
+        sub.style.top = Math.max(8, Math.min(r.top, innerHeight - sub.offsetHeight - 8)) + "px"; sub.style.left = r.right + 10 + "px";
+      }
+    } else closeFly();
+  });
+  addEventListener("keydown", e => { if (e.key === "Escape") closeFly(); });
 
   /* ---------------- API ---------------- */
   async function api(action, data = {}, retry = true) {
@@ -114,18 +132,24 @@
   /* ---------------- navigasi ---------------- */
   function drawNav() {
     const r = S.route, seg = /^(rm|mt)/.test(r) ? r.slice(0, 2) : "";
-    const segLinks = s => viewKeys().map(v => `<a href="#${s}-${v}" class="${r === s + "-" + v ? "on" : ""}">${VIEWS[v]}</a>`).join("");
-    let h = `<a href="#" class="${!r ? "on" : ""}"><span class="dot">${ICO.home}</span>Beranda</a>
-      <a href="#rm-inR" class="${seg === "rm" ? "on" : ""}"><span class="dot">${ICO.rm}</span>RM Briguna Ritel</a>${seg === "rm" ? `<div class="sub">${segLinks("rm")}</div>` : ""}
-      <a href="#mt-inR" class="${seg === "mt" ? "on" : ""}"><span class="dot">${ICO.mt}</span>Mantri Briguna Mikro</a>${seg === "mt" ? `<div class="sub">${segLinks("mt")}</div>` : ""}`;
-    if (isAdmin()) h += `<div class="h">ADMIN</div>
-      <a href="#db-rm-R" class="${/^db-/.test(r) ? "on" : ""}"><span class="dot">${ICO.db}</span>Database</a>${/^db-/.test(r) ? `<div class="sub">${DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}" class="${r === "db-" + s + "-" + j ? "on" : ""}">${l.replace("DB ", "")}</a>`).join("")}</div>` : ""}
-      <a href="#brispot" class="${r === "brispot" ? "on" : ""}"><span class="dot">${ICO.db}</span>Brispot</a>
-      <a href="#absen" class="${r === "absen" ? "on" : ""}"><span class="dot">${ICO.users}</span>Absensi Zoom</a>
-      <a href="#kelola" class="${r === "kelola" ? "on" : ""}"><span class="dot">${ICO.users}</span>Kelola RM/Mantri</a>
-      <a href="#atur" class="${r === "atur" ? "on" : ""}"><span class="dot">${ICO.gear}</span>Pengaturan</a>`;
+    const link = (href, on, ic, label) => `<a href="#${href}" class="${on ? "on" : ""}" title="${label}"><span class="dot">${ICO[ic]}</span><span class="lbl">${label}</span></a>`;
+    // menu yang punya sub-menu: saat sidebar diciutkan, sub-menunya muncul di samping ikon
+    const group = (href, on, ic, label, items) => `<div class="grp ${on ? "open" : ""}"><a href="#${href}" class="parent ${on ? "on" : ""}" title="${label}"><span class="dot">${ICO[ic]}</span><span class="lbl">${label}</span><span class="chev">${ICO.chev}</span></a>
+      <div class="sub"><b class="fh">${label}</b>${items.map(([hr, l]) => `<a href="#${hr}" class="${r === hr ? "on" : ""}">${l}</a>`).join("")}</div></div>`;
+    const segItems = g => viewKeys().map(v => [g + "-" + v, VIEWS[v]]);
+    let h = link("", !r, "home", "Beranda")
+      + group("rm-inR", seg === "rm", "rm", "RM Briguna Ritel", segItems("rm"))
+      + group("mt-inR", seg === "mt", "mt", "Mantri Briguna Mikro", segItems("mt"));
+    if (isAdmin()) h += `<div class="h">ADMIN</div>`
+      + group("db-rm-R", /^db-/.test(r), "db", "Database", DBM.map(([s, j, l]) => ["db-" + s + "-" + j, l.replace("DB ", "")]))
+      + link("brispot", r === "brispot", "flag", "Brispot")
+      + link("absen", r === "absen", "video", "Absensi Zoom")
+      + link("kelola", r === "kelola", "users", "Kelola RM/Mantri")
+      + link("atur", r === "atur", "gear", "Pengaturan");
+    const av = $("#avatar"); av.href = isAdmin() ? "#adm" : "#login"; av.title = isAdmin() ? "Admin: " + S.admUser : "Masuk admin";
+    av.innerHTML = isAdmin() ? esc((S.admUser || "AD").slice(0, 2).toUpperCase()) : ICO.rm;
     $("#snav").innerHTML = h;
-    const ab = $("#admBtn"); ab.href = isAdmin() ? "#keluar" : "#login"; ab.querySelector("span").textContent = isAdmin() ? "Keluar (" + S.admUser + ")" : "Saya Admin";
+    const ab = $("#admBtn"); ab.href = isAdmin() ? "#keluar" : "#login"; ab.title = isAdmin() ? "Keluar" : "Saya Admin"; ab.querySelector("span").textContent = isAdmin() ? "Keluar (" + S.admUser + ")" : "Saya Admin";
     $("#bnav").innerHTML = [["", "home", "Beranda"], ["rm-inR", "rm", "Ritel"], ["mt-inR", "mt", "Mikro"], [isAdmin() ? "adm" : "login", "lock", isAdmin() ? "Admin" : "Saya Admin"]]
       .map(([hr, ic, l]) => { const on = hr === "" ? !r : hr.slice(0, 2) === r.slice(0, 2) || (hr === "adm" && /^(adm|db|kelola|atur|brispot|absen)/.test(r)); return `<a href="#${hr}" class="${on ? "on" : ""}">${ICO[ic]}${l}</a>`; }).join("");
   }
@@ -134,6 +158,8 @@
     $("#tabs").innerHTML = tabs; $("#tabs").hidden = !tabs; $("#dateL").hidden = !date; $("#tgl").disabled = !isAdmin(); $("#dateL").title = isAdmin() ? "" : "Tanggal hanya dapat diubah admin"; $("#backBtn").hidden = !back;
     $("#crumb").textContent = S.admUser && isAdmin() ? "Admin · " + S.admUser : "Briguna · RO Medan";
     if (date && S.tgl) $("#tgl").value = S.tgl;
+    const trail = S.route ? ["Home", ...(/^(rm|mt)-/.test(S.route) ? [kicker] : S.route === "adm" || S.route === "login" ? [] : ["Admin"]), h1] : ["Home", "Beranda"];
+    $("#bread").innerHTML = trail.map((t, i) => (i === 0 ? '<a href="#">Home</a>' : i === trail.length - 1 ? `<b>${esc(t)}</b>` : `<span>${esc(t)}</span>`)).join("<i>›</i>");
   }
   function route() {
     const h = location.hash.replace("#", "");
@@ -1115,6 +1141,12 @@
 
   /* ---------------- admin: absensi Zoom ---------------- */
   const AB_ST = ["Belum Hadir", "Hadir", "Izin"];
+  const ukey = k => String(k || "").toUpperCase().replace(/\s+/g, " ").trim().replace(/^KC /, "");
+  const UKER = Object.fromEntries(Object.entries({
+    "Medan Putri Hijau": 53, "Sibolga": 85, "Tarutung": 99, "Pematang Siantar": 113, "Padang Sidempuan": 135, "Kabanjahe": 144, "Tanjung Balai": 154, "Gunung Sitoli": 176,
+    "Sidikalang": 194, "RO Medan": 201, "Rantau Prapat": 228, "Binjai": 238, "Lubuk Pakam": 266, "Tebing Tinggi": 283, "Balige": 314, "Kisaran": 323, "Medan Iskandar Muda": 336,
+    "Medan Sisingamangaraja": 367, "Medan Gatot Subroto": 404, "Medan Thamrin": 633, "Perdagangan": 636, "Panyabungan": 637, "Stabat": 638, "Sibuhuan": 1097, "Kota Pinang": 2062
+  }).map(([k, v]) => [ukey(k), v]));
   const abState = () => S.ab || (S.ab = { tgl: todayLocal(), seg: { rm: true, mt: true }, by: "uker", dir: 1, q: "", st: "", data: {}, offline: false, edited: false, chain: Promise.resolve(), pend: 0 });
   const abLocal = () => { try { return JSON.parse(ls.get("rr.absen") || "{}"); } catch { return {}; } };
   async function abLoad() {
@@ -1143,7 +1175,7 @@
   const abStatus = pid => { const A = abState(); return (A.data[A.tgl] || {})[pid] || "Belum Hadir"; };
   function abRows() {   // orang aktif pada segmen yang dicentang
     const A = abState();
-    return ["rm", "mt"].filter(g => A.seg[g]).flatMap(g => people(g).map(p => ({ id: p.id, g, seg: SEGN[g].s, k: p.k, u: g === "mt" ? p.u || "" : "", n: p.n, st: abStatus(p.id) })));
+    return ["rm", "mt"].filter(g => A.seg[g]).flatMap(g => people(g).map(p => ({ id: p.id, g, seg: SEGN[g].s, k: p.k, kode: UKER[ukey(p.k)] || 0, u: g === "mt" ? p.u || "" : "", n: p.n, st: abStatus(p.id) })));
   }
   const abUker = (a, b) => a.k.localeCompare(b.k) || a.u.localeCompare(b.u) || a.n.localeCompare(b.n);
   function abCaption() {
@@ -1156,12 +1188,12 @@
     const A = abState(), box = $("#abT");
     if (!box) return;
     const all = abRows(), q = A.q.trim().toLowerCase();
-    const L = all.filter(r => (!A.st || r.st === A.st) && (!q || [r.n, r.k, r.u].join(" ").toLowerCase().includes(q)));
+    const L = all.filter(r => (!A.st || r.st === A.st) && (!q || [r.n, r.k, r.u, r.kode].join(" ").toLowerCase().includes(q)));
     const key = { uker: null, n: r => r.n, st: r => r.st, seg: r => r.seg }[A.by];
-    L.sort((a, b) => (key ? key(a).localeCompare(key(b)) : abUker(a, b)) * A.dir || abUker(a, b));
+    L.sort((a, b) => (A.by === "kode" ? (a.kode || 9e9) - (b.kode || 9e9) : key ? key(a).localeCompare(key(b)) : abUker(a, b)) * A.dir || abUker(a, b));
     const th = (c, l) => `<th aria-sort="${A.by === c ? (A.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${c}">${l}<i>${A.by === c ? (A.dir > 0 ? " ▲" : " ▼") : " ↕"}</i></button></th>`;
-    box.innerHTML = `<table class="st"><thead><tr><th>No</th>${th("seg", "Segmen")}${th("uker", "Kanca / Unit")}${th("n", "Nama RM/Mantri")}${th("st", "Kehadiran")}</tr></thead><tbody>${L.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${r.seg}</td><td>${esc(r.k)}${r.u ? "<br><small>" + esc(r.u) + "</small>" : ""}</td><td>${esc(r.n)}</td>
-      <td><select class="abs s${AB_ST.indexOf(r.st)}" data-pid="${esc(r.id)}" aria-label="Kehadiran ${esc(r.n)}">${AB_ST.map(v => `<option ${v === r.st ? "selected" : ""}>${v}</option>`).join("")}</select></td></tr>`).join("") || '<tr><td colspan="5">Tidak ada data yang cocok.</td></tr>'}</tbody></table>`;
+    box.innerHTML = `<table class="st"><thead><tr><th>No</th>${th("seg", "Segmen")}${th("kode", "Kode Uker")}${th("uker", "Kanca / Unit")}${th("n", "Nama RM/Mantri")}${th("st", "Kehadiran")}</tr></thead><tbody>${L.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${r.seg}</td><td class="n">${r.kode || "-"}</td><td>${esc(r.k)}${r.u ? "<br><small>" + esc(r.u) + "</small>" : ""}</td><td>${esc(r.n)}</td>
+      <td><select class="abs s${AB_ST.indexOf(r.st)}" data-pid="${esc(r.id)}" aria-label="Kehadiran ${esc(r.n)}">${AB_ST.map(v => `<option ${v === r.st ? "selected" : ""}>${v}</option>`).join("")}</select></td></tr>`).join("") || '<tr><td colspan="6">Tidak ada data yang cocok.</td></tr>'}</tbody></table>`;
     const c = v => all.filter(r => r.st === v).length;
     $("#abInfo").textContent = `${all.length} orang · Hadir ${c("Hadir")} · Belum Hadir ${c("Belum Hadir")} · Izin ${c("Izin")}`;
     $("#abWarn").hidden = !A.offline;
@@ -1176,7 +1208,7 @@
     if (seq !== S.seq) return;
     msgbar("");
     $("#content").innerHTML = `<div class="sec"><div class="filters"><label>Tanggal<input type="date" id="abTgl" value="${A.tgl}"></label>
-        <label>Cari<input type="search" id="abQ" value="${esc(A.q)}" placeholder="nama, kanca, unit"></label>
+        <label>Cari<input type="search" id="abQ" value="${esc(A.q)}" placeholder="nama, kanca, unit, kode uker"></label>
         <label>Kehadiran<select id="abS"><option value="">Semua</option>${AB_ST.map(v => `<option ${v === A.st ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
         <div class="abseg"><label><input type="checkbox" value="rm" ${A.seg.rm ? "checked" : ""}>Ritel (RM)</label><label><input type="checkbox" value="mt" ${A.seg.mt ? "checked" : ""}>Mikro (Mantri)</label></div>
         <p class="note" id="abInfo"></p><p class="bswarn" id="abWarn" hidden>Apps Script belum diperbarui: absensi hanya tersimpan di browser ini.</p></div>
