@@ -77,9 +77,13 @@
       d.showModal(); setTimeout(() => $("#kodeIn").focus(), 50);
     });
   }
+  const FRESH = 60000;   // data dianggap segar selama 1 menit
   async function ensureInit(force) {
-    if (S.master && !force) return;
-    const j = await api("init");
+    if (S.master && !force && Date.now() - (S.initAt || 0) < FRESH) return;
+    let j;
+    try { j = await api("init"); }
+    catch (e) { if (S.master && !force) return; throw e; }   // sedang offline: pakai data yang sudah ada
+    S.initAt = Date.now();
     S.master = j.master; S.set = j.set || {}; S.note = j.note || "";
     S.today = j.today || todayLocal();
     S.tgl = tglFor(jen());
@@ -90,7 +94,8 @@
   const jmlD = r => Math.min(999, Math.max(1, Math.round(+r.jml || 1)));                   // baris di formulir
   async function loadRows(force) {
     const k = S.seg + "|" + S.tgl;
-    if (S.rows[k] && !force) return S.rows[k];
+    S.rowsAt = S.rowsAt || {};
+    if (S.rows[k] && !force && Date.now() - (S.rowsAt[k] || 0) < FRESH) return S.rows[k];
     const j = await api("list", { tanggal: S.tgl, segmen: S.seg });
     const E = {};
     (j.rows || []).forEach(r => {
@@ -100,6 +105,7 @@
       if (String(r.at) > String(e.at || "")) { e.at = r.at; e.by = r.by; }
     });
     Object.values(E).forEach(e => e.rows.sort((a, b) => a.no - b.no));
+    S.rowsAt[k] = Date.now();
     return (S.rows[k] = E);
   }
   const people = (seg = S.seg) => (S.master ? S.master[seg].filter(p => p.a !== false) : []);
@@ -115,12 +121,13 @@
     if (isAdmin()) h += `<div class="h">ADMIN</div>
       <a href="#db-rm-R" class="${/^db-/.test(r) ? "on" : ""}"><span class="dot">${ICO.db}</span>Database</a>${/^db-/.test(r) ? `<div class="sub">${DBM.map(([s, j, l]) => `<a href="#db-${s}-${j}" class="${r === "db-" + s + "-" + j ? "on" : ""}">${l.replace("DB ", "")}</a>`).join("")}</div>` : ""}
       <a href="#brispot" class="${r === "brispot" ? "on" : ""}"><span class="dot">${ICO.db}</span>Brispot</a>
+      <a href="#absen" class="${r === "absen" ? "on" : ""}"><span class="dot">${ICO.users}</span>Absensi Zoom</a>
       <a href="#kelola" class="${r === "kelola" ? "on" : ""}"><span class="dot">${ICO.users}</span>Kelola RM/Mantri</a>
       <a href="#atur" class="${r === "atur" ? "on" : ""}"><span class="dot">${ICO.gear}</span>Pengaturan</a>`;
     $("#snav").innerHTML = h;
     const ab = $("#admBtn"); ab.href = isAdmin() ? "#keluar" : "#login"; ab.querySelector("span").textContent = isAdmin() ? "Keluar (" + S.admUser + ")" : "Saya Admin";
     $("#bnav").innerHTML = [["", "home", "Beranda"], ["rm-inR", "rm", "Ritel"], ["mt-inR", "mt", "Mikro"], [isAdmin() ? "adm" : "login", "lock", isAdmin() ? "Admin" : "Saya Admin"]]
-      .map(([hr, ic, l]) => { const on = hr === "" ? !r : hr.slice(0, 2) === r.slice(0, 2) || (hr === "adm" && /^(adm|db|kelola|atur|brispot)/.test(r)); return `<a href="#${hr}" class="${on ? "on" : ""}">${ICO[ic]}${l}</a>`; }).join("");
+      .map(([hr, ic, l]) => { const on = hr === "" ? !r : hr.slice(0, 2) === r.slice(0, 2) || (hr === "adm" && /^(adm|db|kelola|atur|brispot|absen)/.test(r)); return `<a href="#${hr}" class="${on ? "on" : ""}">${ICO[ic]}${l}</a>`; }).join("");
   }
   function hero({ kicker = "", h1 = "", sub = "", tabs = "", date = false, back = true }) {
     $("#kicker").textContent = kicker; $("#h1").textContent = h1; $("#sub").textContent = sub;
@@ -131,10 +138,10 @@
   function route() {
     const h = location.hash.replace("#", "");
     if (h === "keluar") { logout(); return; }
-    flush(); S.route = h; if (!/^(rm|mt)-in[RP]$/.test(h)) S.ovr = {}; msgbar(""); drawNav(); window.scrollTo(0, 0);
+    flush(); S.route = h; S.seq = (S.seq || 0) + 1; if (!/^(rm|mt)-in[RP]$/.test(h)) S.ovr = {}; msgbar(""); drawNav(); window.scrollTo(0, 0);
     if (!h) return viewHome();
     if (h === "login") return viewLogin();
-    if (/^(adm|db-(rm|mt)-[RP]|kelola|atur|brispot)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "brispot" ? viewBrispot() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
+    if (/^(adm|db-(rm|mt)-[RP]|kelola|atur|brispot|absen)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "brispot" ? viewBrispot() : h === "absen" ? viewAbsen() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
     const [seg, v] = h.split("-");
     if (seg !== "rm" && seg !== "mt") { location.hash = ""; return; }
     if (VIEWS[v] && !isAdmin() && !/^in[RP]$/.test(v)) { location.hash = seg + "-inR"; return; }
@@ -159,17 +166,37 @@
       route();
     }, 900);
   };
-  // halaman yang sedang terbuka ikut tanggal baru dari admin (dicek berkala dan saat dibuka lagi)
-  async function syncDate() {
-    if (document.hidden || !S.master || S.dirty || AS.busy || !/^(rm|mt)-/.test(S.route)) return;
+  // Refresh otomatis: tanggal/data baru dari admin diambil saat situs dibuka lagi, saat kembali ke tab,
+  // dan berkala ketika pengguna sedang diam. Tidak perlu menekan tombol refresh.
+  let lastAct = Date.now(), syncing = false;
+  ["pointerdown", "keydown", "input", "touchstart", "wheel"].forEach(t => addEventListener(t, () => (lastAct = Date.now()), { passive: true, capture: true }));
+  const sigOf = (set, today, master) => JSON.stringify([(set || {}).tgl_input || {}, today, (set || {}).guidance_default, (set || {}).guidance_person, (set || {}).cbm, master]);
+  async function syncData() {
+    if (syncing || document.hidden || !S.master) return;
+    syncing = true;
     try {
-      const j = await api("init"), sig = (s, t) => JSON.stringify([(s || {}).tgl_input || {}, t]);
-      if (sig(j.set, j.today) === sig(S.set, S.today) || S.dirty || AS.busy) return;
-      S.set = j.set || {}; S.master = j.master; S.today = j.today; S.rows = {}; S.capEdited = false; route(); toast("Tanggal input diperbarui.");
-    } catch {}
+      const j = await api("init"), before = sigOf(S.set, S.today, S.master), dates = (s, t) => JSON.stringify([(s || {}).tgl_input || {}, t]);
+      const dateChanged = dates(S.set, S.today) !== dates(j.set, j.today), changed = before !== sigOf(j.set || {}, j.today, j.master);
+      const input = /^(rm|mt)-in[RP]$/.test(S.route), view = !S.route || /^(rm|mt)-/.test(S.route);
+      const typing = input && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $("#content").contains(document.activeElement) && Date.now() - lastAct < 30000;
+      if (typing && !dateChanged) return;   // jangan ganggu yang sedang mengetik; coba lagi nanti
+      if (dateChanged || view) { flush(); while (AS.busy) await new Promise(r => setTimeout(r, 200)); }
+      S.set = j.set || {}; S.master = j.master; S.today = j.today || todayLocal(); S.note = j.note || ""; S.initAt = Date.now();
+      // isian rekan lain juga diperbarui untuk halaman rekap dan input
+      if (view && !typing && !AS.busy) {
+        const k = S.seg + "|" + S.tgl, old = JSON.stringify(S.rows[k] || {});
+        S.rows = {}; let rowsChanged = false;
+        if (/^(rm|mt)-/.test(S.route) && !dateChanged) { await loadRows(true); rowsChanged = old !== JSON.stringify(S.rows[k] || {}); }
+        if (dateChanged || changed || rowsChanged) { S.capEdited = false; const y = scrollY; route(); if (!dateChanged) setTimeout(() => scrollTo(0, y), 60); }
+        if (dateChanged) toast("Tanggal input diperbarui.");
+      }
+    } catch {} finally { syncing = false; }
   }
-  setInterval(syncDate, 120000);
-  document.addEventListener("visibilitychange", syncDate);
+  setInterval(() => { const idle = Date.now() - lastAct; if (idle > 60000 && Date.now() - (S.initAt || 0) > 120000) syncData(); }, 30000);
+  const wake = () => { if (!document.hidden && Date.now() - (S.initAt || 0) > 10000) syncData(); };
+  document.addEventListener("visibilitychange", wake);
+  addEventListener("focus", wake); addEventListener("online", wake);
+  addEventListener("pageshow", e => { if (e.persisted) { S.initAt = 0; syncData(); } });
 
   /* ---------------- refresh: ambil ulang data dari server tanpa memuat ulang halaman ---------------- */
   $("#refreshBtn").onclick = async e => {
@@ -194,7 +221,7 @@
         <a class="tile mk" href="#mt-inR">${ICO.mt}<b>Mantri Briguna Mikro</b><small>per unit kerja</small><span class="go">${ICO.arrow}</span></a>
       </div>
       <div class="quick">${["rm", "mt"].map(s => viewKeys().map(v => `<a href="#${s}-${v}"><span class="sq">${ICO[s]}</span>${VIEWS[v]} · ${SEGN[s].s}</a>`).join("")).join("")}
-      ${isAdmin() ? `${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a>` : ""}</div>`;
+      ${isAdmin() ? `${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#absen"><span class="sq">${ICO.users}</span>Absensi Zoom</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a>` : ""}</div>`;
   }
 
   /* ---------------- halaman segmen ---------------- */
@@ -203,8 +230,9 @@
     hero({ kicker: N.t, h1: VIEWS[S.view], sub: S.tgl ? fmtT(S.tgl) : "", tabs, date: true });
     document.title = VIEWS[S.view] + " · " + N.t;
     $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
-    try { await ensureInit(); S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); await loadRows(); msgbar(S.note); }
-    catch (e) { msgbar(e.message); $("#content").innerHTML = ""; return; }
+    const seq = S.seq;   // bila menu lain sudah diklik, hasil yang terlambat tidak boleh menimpa halaman
+    try { await ensureInit(); if (seq !== S.seq) return; S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); await loadRows(); if (seq !== S.seq) return; msgbar(S.note); }
+    catch (e) { if (seq !== S.seq) return; msgbar(e.message); $("#content").innerHTML = ""; return; }
     if (S.view.startsWith("in")) viewInput(); else if (S.view === "gagal") viewGagal(); else viewRekap();
   }
 
@@ -339,7 +367,7 @@
     $("#who").onchange = e => { flush(); S.who = e.target.value; if (S.who) { S.picked[S.seg] = true; S.whoBy[S.seg] = S.who; } $("#who").classList.remove("need"); $("#content").classList.remove("nowho"); $("#who").querySelector("option[value='']")?.remove(); remember(); loadDraft(); };
   }
   // tabel status pengisian: semua kolom bisa diurutkan dan difilter
-  const ST_COLS = () => [["k", S.seg === "mt" ? "Kanca / Unit" : "Kanca"], ["n", "Nama " + SEGN[S.seg].o], ["os", "OS nett"], ["st", "Status"]];
+  const ST_COLS = () => [["k", S.seg === "mt" ? "Kanca / Unit" : "Kanca"], ["n", "Nama " + SEGN[S.seg].o], ...(curJ() === "R" ? [["pd", "Rencana Deb"], ["po", "Rencana OS"], ["os", "Real OS"]] : [["os", "OS nett"]]), ["st", "Status"]];
   const stState = () => (S.stf = S.stf || {})[S.seg] || (S.stf[S.seg] = { by: "k", dir: 1, k: "", n: "", os: "", st: "" });
   function osMatch(os, q) {   // "85", ">100", "<=50", "=0"
     q = q.replace(/\s/g, "").replace(",", ".");
@@ -355,28 +383,29 @@
     const j = curJ(), P = people(), box = $("#status"), F = stState();
     if (!box) return;
     const all = P.map(p => {
-      const e = ent(j, p.id);
-      return { p, k: S.seg === "mt" && p.u ? p.k + " / " + p.u : p.k, n: p.n, done: !!e, nihil: !!(e && e.nihil), os: !e ? -1 : e.nihil ? 0 : Math.round(e.rows.reduce((t, r) => t + r.os, 0) * 100) / 100 };
+      const e = ent(j, p.id), pl = ent("P", p.id), rs = pl && !pl.nihil ? pl.rows : [];
+      return { p, pd: !pl ? -1 : rs.reduce((t, r) => t + jmlD(r), 0), po: !pl ? -1 : Math.round(rs.reduce((t, r) => t + r.os, 0) * 100) / 100, k: S.seg === "mt" && p.u ? p.k + " / " + p.u : p.k, n: p.n, done: !!e, nihil: !!(e && e.nihil), os: !e ? -1 : e.nihil ? 0 : Math.round(e.rows.reduce((t, r) => t + r.os, 0) * 100) / 100 };
     });
     if (!box.firstChild) {
       box.innerHTML = `<div class="scroll"><table class="st"><thead><tr>${ST_COLS().map(([c, l]) => `<th data-c="${c}"><button type="button" data-sort="${c}">${l}<i></i></button></th>`).join("")}</tr>
-        <tr class="flt">${["k", "n", "os"].map(c => `<th><input type="search" data-flt="${c}" value="${esc(F[c])}" placeholder="${c === "os" ? "mis. >100" : "cari"}" aria-label="Filter ${c === "k" ? "kanca" : c === "n" ? "nama" : "OS nett"}"></th>`).join("")}
+        <tr class="flt">${ST_COLS().slice(0, -1).map(([c, l]) => `<th><input type="search" data-flt="${c}" value="${esc(F[c] || "")}" placeholder="${c === "k" || c === "n" ? "cari" : "mis. >0"}" aria-label="Filter ${l}"></th>`).join("")}
         <th><select data-flt="st" aria-label="Filter status">${[["", "Semua"], ["sudah", "Sudah"], ["belum", "Belum"], ["nihil", "Nihil"]].map(([v, l]) => `<option value="${v}" ${F.st === v ? "selected" : ""}>${l}</option>`).join("")}</select></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>`;
       box.onclick = e => {
         const so = e.target.closest("[data-sort]"), b = e.target.closest("[data-p]"), f = stState();
-        if (so) { const c = so.dataset.sort; f.dir = f.by === c ? -f.dir : c === "os" ? -1 : 1; f.by = c; renderStatus(); }
+        if (so) { const c = so.dataset.sort; f.dir = f.by === c ? -f.dir : ["os", "pd", "po"].includes(c) ? -1 : 1; f.by = c; renderStatus(); }
         else if (b) { flush(); S.who = b.dataset.p; S.picked = S.picked || {}; S.whoBy = S.whoBy || {}; S.picked[S.seg] = true; S.whoBy[S.seg] = S.who; remember(); fillPick(); window.scrollTo({ top: 0, behavior: "smooth" }); }
       };
       box.oninput = e => { const c = e.target.dataset.flt; if (c) { stState()[c] = e.target.value; renderStatus(); } };
     }
     const has = (v, q) => v.toLowerCase().includes(q.trim().toLowerCase());
-    const L = all.filter(r => has(r.k, F.k) && has(r.n, F.n) && osMatch(r.os, F.os) && (!F.st || (F.st === "sudah" ? r.done : F.st === "belum" ? !r.done : r.nihil)));
+    const plan = curJ() === "R";
+    const L = all.filter(r => has(r.k, F.k) && has(r.n, F.n) && osMatch(r.os, F.os || "") && (!plan || (osMatch(r.pd, F.pd || "") && osMatch(r.po, F.po || ""))) && (!F.st || (F.st === "sudah" ? r.done : F.st === "belum" ? !r.done : r.nihil)));
     const val = r => F.by === "st" ? (r.done ? (r.nihil ? 1 : 0) : 2) : r[F.by];
     L.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "number" ? x - y : x.localeCompare(y)) * F.dir || a.k.localeCompare(b.k) || a.n.localeCompare(b.n); });
-    box.querySelector("tbody").innerHTML = L.map(r => `<tr><td>${esc(r.k)}</td><td><button type="button" class="nm" data-p="${esc(r.p.id)}">${esc(r.n)}</button></td><td class="n">${r.done ? nf.format(r.os) : "-"}</td>
-      <td><span class="stb ${r.done ? "ya" : "tdk"}">${r.done ? (r.nihil ? "Sudah (Nihil)" : "Sudah") : "Belum"}</span></td></tr>`).join("") || '<tr><td colspan="4">Tidak ada data yang cocok.</td></tr>';
+    box.querySelector("tbody").innerHTML = L.map(r => `<tr><td>${esc(r.k)}</td><td><button type="button" class="nm" data-p="${esc(r.p.id)}">${esc(r.n)}</button></td>${plan ? `<td class="n">${r.pd < 0 ? "-" : n0.format(r.pd)}</td><td class="n">${r.po < 0 ? "-" : nf.format(r.po)}</td>` : ""}<td class="n">${r.done ? nf.format(r.os) : "-"}</td>
+      <td><span class="stb ${r.done ? "ya" : "tdk"}">${r.done ? (r.nihil ? "Sudah (Nihil)" : "Sudah") : "Belum"}</span></td></tr>`).join("") || `<tr><td colspan="${ST_COLS().length}">Tidak ada data yang cocok.</td></tr>`;
     const tot = L.reduce((t, r) => t + (r.done ? r.os : 0), 0), sudah = L.filter(r => r.done).length;
-    box.querySelector("tfoot").innerHTML = `<tr><td colspan="2">TOTAL${L.length < all.length ? " (sesuai filter)" : ""} · ${sudah} dari ${L.length} sudah mengisi</td><td class="n" colspan="2"><b>Rp ${nf.format(Math.round(tot / 10) / 100)} M</b><br><small>Rp ${nf.format(tot)} juta</small></td></tr>`;
+    box.querySelector("tfoot").innerHTML = `<tr><td colspan="2">TOTAL${L.length < all.length ? " (sesuai filter)" : ""} · ${sudah} dari ${L.length} sudah mengisi</td>${plan ? `<td class="n"><b>${n0.format(L.reduce((t, r) => t + Math.max(0, r.pd), 0))}</b></td><td class="n"><b>Rp ${nf.format(L.reduce((t, r) => t + Math.max(0, r.po), 0))} jt</b></td>` : ""}<td class="n" colspan="2"><b>Rp ${nf.format(Math.round(tot / 10) / 100)} M</b><br><small>Rp ${nf.format(tot)} juta</small></td></tr>`;
     box.querySelectorAll("th[data-c]").forEach(th => { const on = th.dataset.c === F.by; th.setAttribute("aria-sort", on ? (F.dir > 0 ? "ascending" : "descending") : "none"); th.querySelector("i").textContent = on ? (F.dir > 0 ? " ▲" : " ▼") : " ↕"; });
     const done = all.filter(r => r.done).length;
     $("#stInfo").textContent = `${done} dari ${P.length} ${SEGN[S.seg].o} sudah mengisi${L.length < all.length ? ` · tampil ${L.length}` : ""}`;
@@ -545,7 +574,7 @@
   const dbQuick = () => `<a href="#db-rm-R"><span class="sq">${ICO.db}</span>Database</a>`;
   function viewAdmHub() {
     hero({ kicker: "Admin · " + S.admUser, h1: "Menu Admin", sub: "Menu tambahan khusus admin." });
-    $("#content").innerHTML = `<div class="quick">${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a><a href="#keluar"><span class="sq">${ICO.lock}</span>Keluar</a></div>`;
+    $("#content").innerHTML = `<div class="quick">${dbQuick()}<a href="#brispot"><span class="sq">${ICO.db}</span>Brispot</a><a href="#absen"><span class="sq">${ICO.users}</span>Absensi Zoom</a><a href="#kelola"><span class="sq">${ICO.users}</span>Kelola RM/Mantri</a><a href="#atur"><span class="sq">${ICO.gear}</span>Pengaturan</a><a href="#keluar"><span class="sq">${ICO.lock}</span>Keluar</a></div>`;
   }
 
   /* ---------------- admin: Brispot (nominatif Hot & Warm Leads) ---------------- */
@@ -809,7 +838,8 @@
     host.innerHTML = '<p class="note">Memuat…</p>';
     let plan;
     try { await ensureInit(); B.tgl = B.tgl || (S.set.tgl_input || {}).P || S.today || todayLocal(); $("#brTgl").value = B.tgl; plan = await bsPlan(seg, B.tgl); msgbar(""); }
-    catch (e) { msgbar(e.message); host.innerHTML = ""; return; }
+    catch (e) { if (host.isConnected) { msgbar(e.message); host.innerHTML = ""; } return; }
+    if (!host.isConnected) return;
     B.plan = plan;
     const d = brCompute(seg, gr, B.tgl, plan);
     host.innerHTML = brFrame(seg, gr, d, B.tgl);
@@ -974,12 +1004,15 @@
       bsSave(ref, tr.querySelector(".bsst"));
     };
     bsDraw(); bsShowMode();
+    const seq = S.seq;
     try {
       await ensureInit();
       try { await bsCsvLoad(); } catch (e) { if (!/Aksi tidak dikenal/.test(e.message)) throw e; }
+      if (seq !== S.seq) return;
       if (B.rows.length) await bsLoadFill();
+      if (seq !== S.seq) return;
       bsDraw(); bsShowMode();
-    } catch (e) { msgbar(e.message); }
+    } catch (e) { if (seq !== S.seq) return; msgbar(e.message); }
     clearInterval(B.poll);   // admin lain bekerja bersamaan: ambil perubahan mereka tiap 20 detik
     B.poll = setInterval(async () => {
       if (!/^#brispot/.test(location.hash) || !isAdmin() || !$("#bsT")) { clearInterval(B.poll); return; }
@@ -1038,16 +1071,18 @@
     $("#fK").onchange = e => { F.kc = e.target.value; drawDb(); };
     let qt = 0; $("#fQ").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { F.q = e.target.value; drawDb(); }, 250); };
     $("#fCsv").onclick = () => busy($("#fCsv"), csvDb);
-    try { await ensureInit(); } catch (e) { msgbar(e.message); return; }
-    loadDb();
+    const seq = S.seq;
+    try { await ensureInit(); } catch (e) { if (seq === S.seq) msgbar(e.message); return; }
+    if (seq === S.seq) loadDb();
   }
   const dbKey = () => { const F = S.dbF; return [F.seg, F.j, F.dari, F.sampai].join("|"); };
   async function loadDb() {
     const F = S.dbF, k = dbKey();
     if (!F.dari || !F.sampai || F.dari > F.sampai) { msgbar("Rentang tanggal tidak valid."); return; }
     $("#dbT").innerHTML = '<p class="note">Memuat…</p>';
-    try { if (!S.db[k]) S.db[k] = (await api("dbList", { jenis: F.j, segmen: F.seg, dari: F.dari, sampai: F.sampai })).rows || []; msgbar(""); }
-    catch (e) { msgbar(e.message); $("#dbT").innerHTML = ""; return; }
+    const seq = S.seq;
+    try { if (!S.db[k]) S.db[k] = (await api("dbList", { jenis: F.j, segmen: F.seg, dari: F.dari, sampai: F.sampai })).rows || []; if (seq !== S.seq) return; msgbar(""); }
+    catch (e) { if (seq !== S.seq) return; msgbar(e.message); $("#dbT").innerHTML = ""; return; }
     if (k === dbKey()) drawDb();
   }
   function dbRows() {
@@ -1078,12 +1113,111 @@
     toast("CSV diunduh — bisa dibuka di Excel.");
   }
 
+  /* ---------------- admin: absensi Zoom ---------------- */
+  const AB_ST = ["Belum Hadir", "Hadir", "Izin"];
+  const abState = () => S.ab || (S.ab = { tgl: todayLocal(), seg: { rm: true, mt: true }, by: "uker", dir: 1, q: "", st: "", data: {}, offline: false, edited: false, chain: Promise.resolve(), pend: 0 });
+  const abLocal = () => { try { return JSON.parse(ls.get("rr.absen") || "{}"); } catch { return {}; } };
+  async function abLoad() {
+    const A = abState(), tgl = A.tgl;
+    try {
+      const j = await api("absenList", { tanggal: tgl }), m = {};
+      (j.rows || []).forEach(r => (m[r.pid] = r.status));
+      A.data[tgl] = m; A.offline = false;
+    } catch (e) {
+      if (!/Aksi tidak dikenal/.test(e.message)) throw e;
+      A.offline = true; A.data[tgl] = abLocal()[tgl] || {};
+    }
+  }
+  function abSave(pid, status) {
+    const A = abState(), tgl = A.tgl;
+    (A.data[tgl] = A.data[tgl] || {})[pid] = status;
+    A.pend++;
+    A.chain = A.chain.then(async () => {
+      try {
+        if (A.offline) { const l = abLocal(); (l[tgl] = l[tgl] || {})[pid] = status; ls.set("rr.absen", JSON.stringify(l)); }
+        else await api("absenSave", { tanggal: tgl, pid, status });
+      } catch (e) { toast("Gagal menyimpan absensi: " + e.message); }
+      A.pend--;
+    });
+  }
+  const abStatus = pid => { const A = abState(); return (A.data[A.tgl] || {})[pid] || "Belum Hadir"; };
+  function abRows() {   // orang aktif pada segmen yang dicentang
+    const A = abState();
+    return ["rm", "mt"].filter(g => A.seg[g]).flatMap(g => people(g).map(p => ({ id: p.id, g, seg: SEGN[g].s, k: p.k, u: g === "mt" ? p.u || "" : "", n: p.n, st: abStatus(p.id) })));
+  }
+  const abUker = (a, b) => a.k.localeCompare(b.k) || a.u.localeCompare(b.u) || a.n.localeCompare(b.n);
+  function abCaption() {
+    const A = abState(), L = abRows().filter(r => r.st === "Belum Hadir").sort(abUker);
+    const list = g => L.filter(r => r.g === g).map((r, i) => `${i + 1}. ${r.n} (${r.u ? r.u + ", " : ""}${r.k})`).join("\n");
+    const parts = ["rm", "mt"].filter(g => A.seg[g]).map(g => `*${SEGN[g].t}* (${L.filter(r => r.g === g).length} orang)\n${list(g) || "- semua sudah hadir / izin"}`);
+    return `Daftar RM/Mantri yang *Belum Hadir* dalam Zoom/Video Conference/Teams\n${fmtT(A.tgl)} (update ${jam()} WIB)\n\n${parts.join("\n\n")}\n\nMohon segera bergabung. Terima kasih.`;
+  }
+  function abDraw() {
+    const A = abState(), box = $("#abT");
+    if (!box) return;
+    const all = abRows(), q = A.q.trim().toLowerCase();
+    const L = all.filter(r => (!A.st || r.st === A.st) && (!q || [r.n, r.k, r.u].join(" ").toLowerCase().includes(q)));
+    const key = { uker: null, n: r => r.n, st: r => r.st, seg: r => r.seg }[A.by];
+    L.sort((a, b) => (key ? key(a).localeCompare(key(b)) : abUker(a, b)) * A.dir || abUker(a, b));
+    const th = (c, l) => `<th aria-sort="${A.by === c ? (A.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${c}">${l}<i>${A.by === c ? (A.dir > 0 ? " ▲" : " ▼") : " ↕"}</i></button></th>`;
+    box.innerHTML = `<table class="st"><thead><tr><th>No</th>${th("seg", "Segmen")}${th("uker", "Kanca / Unit")}${th("n", "Nama RM/Mantri")}${th("st", "Kehadiran")}</tr></thead><tbody>${L.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${r.seg}</td><td>${esc(r.k)}${r.u ? "<br><small>" + esc(r.u) + "</small>" : ""}</td><td>${esc(r.n)}</td>
+      <td><select class="abs s${AB_ST.indexOf(r.st)}" data-pid="${esc(r.id)}" aria-label="Kehadiran ${esc(r.n)}">${AB_ST.map(v => `<option ${v === r.st ? "selected" : ""}>${v}</option>`).join("")}</select></td></tr>`).join("") || '<tr><td colspan="5">Tidak ada data yang cocok.</td></tr>'}</tbody></table>`;
+    const c = v => all.filter(r => r.st === v).length;
+    $("#abInfo").textContent = `${all.length} orang · Hadir ${c("Hadir")} · Belum Hadir ${c("Belum Hadir")} · Izin ${c("Izin")}`;
+    $("#abWarn").hidden = !A.offline;
+    if (!A.edited) $("#abCap").value = abCaption();
+  }
+  async function viewAbsen() {
+    hero({ kicker: "Admin · " + S.admUser, h1: "Absensi Zoom", sub: "Kehadiran RM dan Mantri pada Zoom/Video Conference/Teams." });
+    document.title = "Absensi Zoom";
+    $("#content").innerHTML = '<div class="sec"><p class="note">Memuat…</p></div>';
+    const seq = S.seq, A = abState();
+    try { await ensureInit(); await abLoad(); } catch (e) { if (seq === S.seq) { msgbar(e.message); $("#content").innerHTML = ""; } return; }
+    if (seq !== S.seq) return;
+    msgbar("");
+    $("#content").innerHTML = `<div class="sec"><div class="filters"><label>Tanggal<input type="date" id="abTgl" value="${A.tgl}"></label>
+        <label>Cari<input type="search" id="abQ" value="${esc(A.q)}" placeholder="nama, kanca, unit"></label>
+        <label>Kehadiran<select id="abS"><option value="">Semua</option>${AB_ST.map(v => `<option ${v === A.st ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+        <div class="abseg"><label><input type="checkbox" value="rm" ${A.seg.rm ? "checked" : ""}>Ritel (RM)</label><label><input type="checkbox" value="mt" ${A.seg.mt ? "checked" : ""}>Mikro (Mantri)</label></div>
+        <p class="note" id="abInfo"></p><p class="bswarn" id="abWarn" hidden>Apps Script belum diperbarui: absensi hanya tersimpan di browser ini.</p></div>
+      <div class="sec"><h2>Caption: Belum Hadir</h2><textarea id="abCap" rows="10" aria-label="Caption daftar belum hadir"></textarea>
+        <div class="acts"><button class="pill pri" type="button" id="abWa">Bagikan ke WhatsApp</button><button class="pill" type="button" id="abCopy">Salin caption</button><button class="pill" type="button" id="abRe">Buat ulang caption</button></div></div>
+      <div class="sec"><div class="scroll" id="abT"></div></div>`;
+    $("#abTgl").onchange = async e => {
+      const v = e.target.value; if (!v || v < "2020-01-01") return;
+      A.tgl = v; A.edited = false;
+      try { await abLoad(); abDraw(); } catch (x) { msgbar(x.message); }
+    };
+    $("#abQ").oninput = e => { A.q = e.target.value; abDraw(); };
+    $("#abS").onchange = e => { A.st = e.target.value; abDraw(); };
+    $(".abseg").onchange = e => {
+      A.seg[e.target.value] = e.target.checked;
+      if (!A.seg.rm && !A.seg.mt) { A.seg[e.target.value] = true; e.target.checked = true; toast("Pilih minimal satu: Ritel atau Mikro."); return; }
+      A.edited = false; abDraw();
+    };
+    $("#abT").onclick = e => { const b = e.target.closest("[data-sort]"); if (!b) return; const c = b.dataset.sort; A.dir = A.by === c ? -A.dir : 1; A.by = c; abDraw(); };
+    $("#abT").onchange = e => { const pid = e.target.dataset.pid; if (!pid) return; abSave(pid, e.target.value); abDraw(); };
+    $("#abCap").oninput = () => (A.edited = true);
+    $("#abRe").onclick = () => { A.edited = false; abDraw(); toast("Caption dibuat ulang."); };
+    $("#abCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#abCap").value); toast("Caption disalin."); } catch { $("#abCap").select(); toast("Tekan lama lalu Salin."); } };
+    $("#abWa").onclick = () => { const t = $("#abCap").value; try { navigator.clipboard.writeText(t).catch(() => {}); } catch {} window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank", "noopener"); };
+    abDraw();
+    clearInterval(A.poll);   // admin lain mengisi bersamaan: ambil perubahan mereka tiap 20 detik
+    A.poll = setInterval(async () => {
+      if (S.route !== "absen" || !isAdmin() || !$("#abT")) { clearInterval(A.poll); return; }
+      if (document.hidden || A.pend || A.offline || (document.activeElement && document.activeElement.classList.contains("abs"))) return;
+      try { const before = JSON.stringify(A.data[A.tgl]); await abLoad(); if (S.route === "absen" && before !== JSON.stringify(A.data[A.tgl])) abDraw(); } catch {}
+    }, 20000);
+  }
+
   /* ---------------- admin: kelola RM / Mantri ---------------- */
   async function viewKelola() {
     hero({ kicker: "Admin", h1: "Kelola RM/Mantri", sub: "Tambah, mutasi cabang/unit, ubah JG, atau nonaktifkan." });
     document.title = "Kelola RM/Mantri";
     $("#content").innerHTML = '<div class="sec"><p class="note">Memuat…</p></div>';
-    try { await ensureInit(); } catch (e) { msgbar(e.message); return; }
+    const seq = S.seq;
+    try { await ensureInit(); } catch (e) { if (seq === S.seq) msgbar(e.message); return; }
+    if (seq !== S.seq) return;
     const mt = S.kseg === "mt", o = SEGN[S.kseg].o;
     $("#content").innerHTML = `<div class="sec"><div class="sech"><div class="segsw"><button type="button" data-ks="rm" aria-pressed="${!mt}">RM Ritel</button><button type="button" data-ks="mt" aria-pressed="${mt}">Mantri Mikro</button></div>
         <button class="pill pri" id="kAdd" type="button">+ Tambah ${o}</button></div>
@@ -1128,7 +1262,9 @@
     hero({ kicker: "Admin", h1: "Pengaturan", sub: "Tanggal input, guidance, kanca dengan CBM, template caption, kode akses, password." });
     document.title = "Pengaturan";
     $("#content").innerHTML = '<div class="sec"><p class="note">Memuat…</p></div>';
-    try { await ensureInit(true); } catch (e) { msgbar(e.message); return; }
+    const seq = S.seq;
+    try { await ensureInit(true); } catch (e) { if (seq === S.seq) msgbar(e.message); return; }
+    if (seq !== S.seq) return;
     const s = S.set || {}, gdef = s.guidance_default || { rm: 315, mt: 200 }, cb = new Set(s.cbm || []), kcs = [...new Set(people("rm").map(p => p.k))].sort(), cap = s.caption || {};
     const CL = { real_rm: "Rekap Realisasi · RM Ritel", renc_rm: "Rekap Rencana · RM Ritel", real_mt: "Rekap Realisasi · Mantri Mikro", renc_mt: "Rekap Rencana · Mantri Mikro" };
     S.gp = { ...(s.guidance_person || {}) };

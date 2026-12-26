@@ -336,3 +336,9 @@ table.st{border-collapse:collapse;width:100%;font-size:13px}
 /* baris kelompok (Cabang dengan CBM / Non CBM) tetap biru walau baris genap */
 .rk tbody tr.grp td,.rk tbody tr.grp:nth-child(even) td{background:#215c98;color:#fff}
 .rk tbody tr.sub td,.rk tbody tr.sub:nth-child(even) td{background:#d6e4f5}
+/* absensi Zoom */
+.abseg{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.abseg label{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--card2);font-weight:800;cursor:pointer}
+.abs{font-weight:800;border-radius:8px;padding:6px 8px;min-width:128px}
+.abs.s0{background:#fde2dc;color:#8f1d14}.abs.s1{background:#d9f2e3;color:#0a5c31}.abs.s2{background:#fdeccc;color:#7a4200}
+#abCap{width:100%;margin-bottom:10px}
