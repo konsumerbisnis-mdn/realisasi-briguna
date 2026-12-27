@@ -110,11 +110,11 @@
   const RING = /^\[Ringkasan (\d+) debitur\] ?/;
   const jmlOf = r => { const m = RING.exec(r.n || ""); return m ? +m[1] : 1; };           // baris dari server
   const jmlD = r => Math.min(999, Math.max(1, Math.round(+r.jml || 1)));                   // baris di formulir
-  async function loadRows(force) {
-    const k = S.seg + "|" + S.tgl;
+  async function loadRows(force, tgl = S.tgl) {
+    const seg = S.seg, k = seg + "|" + tgl;
     S.rowsAt = S.rowsAt || {};
     if (S.rows[k] && !force && Date.now() - (S.rowsAt[k] || 0) < FRESH) return S.rows[k];
-    const j = await api("list", { tanggal: S.tgl, segmen: S.seg });
+    const j = await api("list", { tanggal: tgl, segmen: seg });
     const E = {};
     (j.rows || []).forEach(r => {
       const key = r.j + "|" + r.pid, e = E[key] || (E[key] = { nihil: false, ket: "", rows: [], by: r.by, at: r.at, snap: { k: r.k, u: r.u, n: r.nm, j: r.jg } });
@@ -268,19 +268,31 @@
   const dKey = () => [S.seg, S.tgl, curJ(), S.who].join("|");
   const AS = { t: 0, busy: false, again: false, ver: 0, retry: 0 };   // status simpan otomatis
   S.drafts = {};                                                      // draf yang belum tersimpan, per orang/tanggal
+  const JENIS = { P: { t: "Rencana Realisasi", d: "Debitur yang AKAN cair", v: "inP" }, R: { t: "Realisasi", d: "Debitur yang SUDAH cair", v: "inR" } };
+  const pf = () => { if (!S.pf) { try { S.pf = JSON.parse(ls.get("rr.pick")) || {}; } catch { S.pf = {}; } } const f = S.pf[S.seg] || (S.pf[S.seg] = {}); f.k = f.k || []; f.u = f.u || []; return f; };
+  const stHidden = () => ls.get("rr.stHide") === "1";
   function viewInput() {
-    const mt = S.seg === "mt", j = curJ();
+    const mt = S.seg === "mt", j = curJ(), o = SEGN[S.seg].o;
+    const msf = (k, label) => `<div class="msw">${label}<details class="ms" data-pf="${k}"><summary><b>Semua</b></summary><div class="mspop"><input type="search" class="msq" placeholder="cari" aria-label="Cari ${label}"><button type="button" class="pill sm" data-clear>Kosongkan (semua)</button><div class="mslist"></div></div></details></div>`;
     $("#content").innerHTML = `
-      <div class="sec pick"><label>Nama ${SEGN[S.seg].o}<select id="who"></select></label><p class="whoinfo" id="whoInfo"></p><p class="needmsg">Klik kotak di atas lalu cari dan pilih nama Anda untuk mulai mengisi.</p></div>
-      <div class="sec" id="formSec"><div class="sech"><h2>${j === "R" ? "Realisasi" : "Rencana realisasi"} ${esc(fmtT(S.tgl))}</h2><span class="autohint"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Setiap perubahan tersimpan otomatis</span></div>
+      <nav class="jsw" id="jsw" aria-label="Pilih yang akan diisi">${["P", "R"].map(x => `<a href="#${S.seg}-${JENIS[x].v}" class="j${x}${x === j ? " on" : ""}" ${x === j ? 'aria-current="page"' : ""}>
+        <span class="jt">Isi ${JENIS[x].t}</span><span class="jd">${JENIS[x].d}</span><span class="jg">${esc(fmtT(tglFor(x)))}</span>
+        <span class="jf"><span class="jon">${x === j ? "✓ Sedang Anda isi" : "Klik untuk mengisi"}</span><span class="jst" data-jst="${x}"></span></span></a>`).join("")}</nav>
+      <div class="sec pick whopick${mt ? " mt" : ""}">
+        <div class="msw">Nama ${o}<div class="cbx" id="cbx"><input id="who" type="search" role="combobox" aria-label="Nama ${o}" aria-expanded="false" aria-controls="whoList" autocomplete="off" placeholder="Ketik nama Anda…"><div class="cbl" id="whoList" role="listbox" hidden></div></div></div>
+        ${msf("k", "Kanca")}${mt ? msf("u", "Unit") : ""}
+        <p class="whoinfo" id="whoInfo"></p><p class="needmsg">Klik kotak nama di atas, ketik, lalu pilih nama Anda untuk mulai mengisi.</p></div>
+      <div class="sec j${j}" id="formSec"><div class="sech"><h2>Anda mengisi: ${JENIS[j].t.toUpperCase()}<small>${JENIS[j].d} · ${esc(fmtT(S.tgl))}</small></h2><span class="autohint"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Setiap perubahan tersimpan otomatis</span></div>
         ${j === "R" ? '<div class="plan" id="plan"></div>' : ""}
         <label class="nihil"><input type="checkbox" id="nihil"><span>Nihil <small>— tidak ada ${j === "R" ? "realisasi" : "rencana realisasi"}</small></span></label>
         <div id="debs"></div>
-        <button class="pill" id="add" type="button">+ Tambah debitur</button>
+        <button class="pill" id="add" type="button">+ Tambah debitur ${j === "R" ? "realisasi" : "rencana"}</button>
         <label class="fld">Keterangan umum <span id="ketReq"></span><textarea id="ket" rows="2" maxlength="300" placeholder="mis. debitur menunggu SK, jadwal akad mundur"></textarea></label>
         <div class="savebar"><span id="sum" class="sum"></span><div class="svst" id="svst" role="status" aria-live="polite"></div></div></div>
-      <div class="sec"><div class="sech"><h2>Status pengisian</h2><span class="note" id="stInfo"></span></div><div id="status"></div></div>`;
-    fillPick(); bindInput(); renderStatus();
+      <div class="sec" id="stSec"><div class="sech"><h2>Status pengisian</h2><span class="note" id="stInfo"></span><button class="pill sm pri" type="button" id="stTgl" aria-controls="status"></button></div><div id="status"></div></div>`;
+    const showSt = () => { const h = stHidden(); $("#status").hidden = h; $("#stSec").classList.toggle("tutup", h); $("#stTgl").textContent = h ? "Tampilkan" : "Sembunyikan"; $("#stTgl").setAttribute("aria-expanded", String(!h)); };
+    $("#stTgl").onclick = () => { ls.set("rr.stHide", stHidden() ? null : "1"); showSt(); };
+    bindPick(); fillPick(); bindInput(); renderStatus(); showSt();
   }
   function fillPick() {
     const P = people().slice().sort((a, b) => a.n.localeCompare(b.n));
@@ -290,8 +302,75 @@
     else if (!isAdmin() && S.whoBy[S.seg]) S.who = S.whoBy[S.seg];
     else if (!P.some(p => p.id === S.who)) S.who = P[0] ? P[0].id : "";
     $("#who").classList.toggle("need", guest); $("#content").classList.toggle("nowho", guest);
-    $("#who").innerHTML = (guest ? '<option value="" selected disabled>— Pilih nama Anda —</option>' : "") + P.map(p => `<option value="${esc(p.id)}" ${p.id === S.who ? "selected" : ""}>${esc(p.n)} — ${esc(p.k.replace(/^KC /, ""))}</option>`).join("");
+    $("#who").value = whoName(); drawMs();
     loadDraft();
+  }
+  const whoName = () => { const p = people().find(x => x.id === S.who); return p ? p.n : ""; };
+  // nama yang lolos filter Kanca / Unit (dan teks yang diketik)
+  function pickList(q = "") {
+    const f = pf(), words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return people().filter(p => (!f.k.length || f.k.includes(p.k)) && (!f.u.length || f.u.includes(p.u)) && words.every(w => `${p.n} ${p.k} ${p.u || ""}`.toLowerCase().includes(w)))
+      .sort((a, b) => a.n.localeCompare(b.n));
+  }
+  function drawMs() {
+    const f = pf(), uniq = L => [...new Set(L.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const kcs = uniq(people().map(p => p.k));
+    f.k = f.k.filter(x => kcs.includes(x));
+    const units = uniq(people().filter(p => !f.k.length || f.k.includes(p.k)).map(p => p.u));
+    f.u = f.u.filter(x => units.includes(x));
+    $$("details[data-pf]").forEach(d => {
+      const k = d.dataset.pf, opts = k === "k" ? kcs : units, list = d.querySelector(".mslist"), sig = JSON.stringify([opts, f[k]]);
+      d.querySelector("summary b").textContent = !f[k].length ? "Semua" : f[k].length === 1 ? f[k][0] : f[k].length + " dipilih";
+      if (list.dataset.sig !== sig) { list.dataset.sig = sig; list.innerHTML = opts.map(v => `<label><input type="checkbox" value="${esc(v)}" ${f[k].includes(v) ? "checked" : ""}>${esc(v)}</label>`).join("") || '<p class="note">Belum ada pilihan.</p>'; }
+      bsSearchMs(d);
+    });
+  }
+  function choose(id) {
+    flush(); S.who = id; S.picked[S.seg] = true; S.whoBy[S.seg] = id; remember();
+    $("#who").classList.remove("need"); $("#content").classList.remove("nowho"); $("#who").value = whoName(); loadDraft();
+  }
+  function bindPick() {
+    const inp = $("#who"), box = $("#whoList");
+    let cur = -1;
+    const opts = () => [...box.querySelectorAll("[data-id]")];
+    const mark = i => { const L = opts(); if (!L.length) return; cur = (i + L.length) % L.length; L.forEach((b, n) => b.classList.toggle("on", n === cur)); L[cur].scrollIntoView({ block: "nearest" }); };
+    const open = q => {
+      const L = pickList(q), f = pf(); cur = -1;
+      box.innerHTML = `<p class="note">${L.length} nama${f.k.length || f.u.length ? " (sesuai filter)" : ""}</p>` + (L.map(p => `<button type="button" role="option" tabindex="-1" data-id="${esc(p.id)}" aria-selected="${p.id === S.who}"><b>${esc(p.n)}</b><small>${esc([p.k, p.u].filter(Boolean).join(" · "))}</small></button>`).join("") || '<p class="note">Tidak ada nama yang cocok. Periksa ejaan atau filter Kanca/Unit.</p>');
+      box.hidden = false; inp.setAttribute("aria-expanded", "true");
+    };
+    const close = () => { box.hidden = true; inp.setAttribute("aria-expanded", "false"); inp.value = whoName(); };
+    const pick = id => { choose(id); close(); inp.blur(); };
+    inp.onfocus = () => { inp.select(); open(""); };
+    inp.onclick = () => { if (box.hidden) open(""); };
+    inp.oninput = () => open(inp.value);
+    inp.onblur = close;
+    inp.onkeydown = e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (box.hidden) open(""); mark(cur + (e.key === "ArrowDown" ? 1 : -1)); }
+      else if (e.key === "Enter") { e.preventDefault(); const L = opts(), b = L[cur] || (L.length === 1 ? L[0] : null); if (b) pick(b.dataset.id); }
+      else if (e.key === "Escape") { e.preventDefault(); close(); inp.blur(); }
+    };
+    box.onmousedown = e => e.preventDefault();   // daftar tidak tertutup saat digulir atau diklik
+    box.onclick = e => { const b = e.target.closest("[data-id]"); if (b) pick(b.dataset.id); };
+    $$("details[data-pf]").forEach(d => {
+      const k = d.dataset.pf, save = () => { ls.set("rr.pick", JSON.stringify(S.pf)); drawMs(); };
+      d.querySelector(".msq").oninput = () => bsSearchMs(d);
+      d.querySelector(".mslist").onchange = () => { pf()[k] = [...d.querySelectorAll(".mslist input:checked")].map(i => i.value); save(); };
+      d.querySelector("[data-clear]").onclick = () => { pf()[k] = []; save(); };
+    });
+  }
+  // status kedua jenis untuk orang yang dipilih, tampil di kartu pilihan
+  async function jenisStatus() {
+    for (const j of ["P", "R"]) {
+      const el = $(`[data-jst="${j}"]`), who = S.who, seg = S.seg; if (!el) return;
+      el.textContent = ""; el.className = "jst";
+      if (!who) continue;
+      const tgl = tglFor(j);
+      if (!S.rows[seg + "|" + tgl]) { try { await loadRows(false, tgl); } catch { continue; } }
+      if (who !== S.who || seg !== S.seg || !el.isConnected) return;
+      const e = (S.rows[seg + "|" + tgl] || {})[j + "|" + who];
+      el.textContent = !e ? "Belum diisi" : e.nihil ? "Sudah diisi (Nihil)" : "Sudah diisi"; el.className = "jst " + (e ? "ya" : "tdk");
+    }
   }
   function whoInfo() {
     const p = people().find(x => x.id === S.who);
@@ -301,7 +380,7 @@
     const e = ent(curJ(), S.who), pend = S.drafts[dKey()];
     S.draft = pend ? pend.d : e ? { nihil: e.nihil, ket: e.ket || "", rows: e.rows.map(r => ({ ...r })) } : { nihil: false, ket: "", rows: [] };
     if (!S.draft.nihil && !S.draft.rows.length) S.draft.rows.push(blank());
-    S.dirty = !!pend; drawDraft(); whoInfo(); planInfo();
+    S.dirty = !!pend; drawDraft(); whoInfo(); planInfo(); jenisStatus();
     if (pend) { const v = check(S.draft); setSt(v.err ? "invalid" : "pending", v.err); if (!v.err) queueSave(true); }
     else setSt(e ? "ok" : "empty", e ? `${e.at ? String(e.at).slice(11, 16) + " · " : ""}${e.by || ""}` : "");
   }
@@ -369,7 +448,7 @@
       S.db = {}; S.capEdited = false; AS.retry = 0;
       if (D.nihil || rows.length) dispatchEvent(new CustomEvent("rr:saved", { detail: { key: [seg, j, tgl, p.id].join("|"), nihil: D.nihil, os: rows.reduce((t, r) => t + r.os, 0), guidance: gd(p.id) } }));
       if (AS.ver === ver) delete S.drafts[key];
-      if (key === dKey()) { if (AS.ver === ver) { S.dirty = false; setSt(rows.length || D.nihil ? "ok" : "empty", rows.length || D.nihil ? (at.slice(11, 16) + " · " + p.n) : ""); } renderStatus(); }
+      if (key === dKey()) { if (AS.ver === ver) { S.dirty = false; setSt(rows.length || D.nihil ? "ok" : "empty", rows.length || D.nihil ? (at.slice(11, 16) + " · " + p.n) : ""); } renderStatus(); jenisStatus(); }
     } catch (e) {
       if (key === dKey()) setSt("fail", e.message);
       if (AS.retry++ < 2) AS.t = setTimeout(() => { if (key === dKey()) autoSave(); }, 4000);   // coba ulang otomatis
@@ -391,7 +470,6 @@
     $("#add").onclick = () => { S.draft.rows.push(blank()); drawDraft(); const x = $$("#debs input[data-f=n]"); x[x.length - 1].focus(); };
     $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
     $("#ket").oninput = e => { S.draft.ket = e.target.value; changed(); };
-    $("#who").onchange = e => { flush(); S.who = e.target.value; if (S.who) { S.picked[S.seg] = true; S.whoBy[S.seg] = S.who; } $("#who").classList.remove("need"); $("#content").classList.remove("nowho"); $("#who").querySelector("option[value='']")?.remove(); remember(); loadDraft(); };
   }
   // tabel status pengisian: semua kolom bisa diurutkan dan difilter
   const ST_COLS = () => [["k", S.seg === "mt" ? "Kanca / Unit" : "Kanca"], ["n", "Nama " + SEGN[S.seg].o], ...(curJ() === "R" ? [["pd", "Rencana Deb"], ["po", "Rencana OS"], ["os", "Real OS"]] : [["os", "OS nett"]]), ["st", "Status"]];

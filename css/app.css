@@ -495,3 +495,43 @@ html:not(.xmas) #snowCv,html:not(.xmas) #snowLayer,html:not(.xmas) .pile{display
 
 /* HP: snowman berdiri di atas menu bawah */
 @media (max-width:860px){.mini{bottom:calc(60px + env(safe-area-inset-bottom))}.say{bottom:calc(120px + env(safe-area-inset-bottom))}}
+
+/* input: kartu pilihan Rencana vs Realisasi, warna tegas per jenis */
+.jsw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.jsw a{display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:16px;border:3px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;box-shadow:var(--shadow);min-width:0}
+.jsw .jt{font-size:18px;font-weight:900;line-height:1.2}
+.jsw .jd{font-weight:700}
+.jsw .jg{font-size:12px;color:var(--mut)}
+.jsw .jf{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;font-weight:800}
+.jsw .jst{padding:2px 10px;border-radius:999px}
+.jsw .jst:empty{display:none}
+.jsw .jst.ya{background:var(--goodbg);color:var(--good)}
+.jsw .jst.tdk{background:var(--warnbg);color:var(--warn)}
+.jsw a.jP{border-color:#d97706}.jsw a.jR{border-color:#0f8a4b}
+.jsw a.on{color:#fff}
+.jsw a.on.jP{background:#b45309;border-color:#b45309}.jsw a.on.jR{background:#0b7a41;border-color:#0b7a41}
+.jsw a.on .jg{color:#fff}
+.jsw a.on .jst.ya,.jsw a.on .jst.tdk{background:#fff;color:#111827}
+.sec#formSec>.sech:first-child h2 small{display:block;font-size:13px;font-weight:600}
+.sec#formSec.jP>.sech:first-child{background:#b45309}
+.sec#formSec.jR>.sech:first-child{background:#0b7a41}
+.sec#stSec.tutup>.sech:first-child{margin-bottom:-18px;border-radius:18px}
+/* pilih nama: kotak ketik + daftar, di sampingnya filter Kanca / Unit */
+.sec.pick.whopick{grid-template-columns:minmax(0,1fr);position:relative;z-index:15;align-items:start}
+@media(min-width:760px){.sec.pick.whopick{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.sec.pick.whopick.mt{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}}
+/* saat daftar terbuka, di atas tumpukan salju (z-index 20) */
+.sec.pick.whopick:focus-within,.sec.pick.whopick:has(details[open]){z-index:25}
+.whopick .whoinfo,.whopick .needmsg{grid-column:1/-1}
+.whopick .msw{color:var(--mut);font-weight:700}
+.whopick .msw input,.whopick .ms{color:var(--ink)}
+.cbx{position:relative}
+.cbx>input{width:100%}
+.cbl{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:300px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:6px;color:var(--ink)}
+.cbl[hidden]{display:none}
+.cbl .note{margin:4px 8px;font-weight:400}
+.cbl button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:7px 8px;border-radius:8px;cursor:pointer}
+.cbl button b{display:block;font-size:14px}.cbl button small{color:var(--mut);font-weight:400}
+.cbl button:hover,.cbl button.on{background:var(--hover)}
+.cbl button[aria-selected=true]{background:var(--hl)}
+.pick input.need{outline:3px solid #f5b301;outline-offset:2px;animation:needp 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.pick input.need{animation:none}}
