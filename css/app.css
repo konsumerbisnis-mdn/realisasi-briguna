@@ -548,3 +548,9 @@ html:not(.anim) .lights i,html:not(.anim) .xm-bell{animation:none}
 /* efek kabur di menu bawah berat saat digulir di HP */
 .bnav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--side)!important}
 :root[data-theme=dark] .brand,:root[data-theme=dark] .tlogo{background:var(--side)}
+
+/* pilih tanggal rekap (admin) */
+.rkdate{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:14px}
+.rkdate label{display:flex;gap:10px;align-items:center;font-weight:700;white-space:nowrap}
+.rkdate input{min-height:40px;padding:6px 10px;border:1px solid var(--inpb);border-radius:10px;background:var(--inp);color:var(--ink);font:inherit}
+.rkdate span{font-size:13px;color:var(--mut)}
