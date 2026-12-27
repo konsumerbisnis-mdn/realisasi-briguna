@@ -38,6 +38,8 @@
   const jen = () => (S.view.endsWith("P") ? "P" : "R");
   // tanggal tiap jenis: pilihan admin di header > tanggal dari Pengaturan > hari ini
   const tglFor = j => (isAdmin() && S.ovr[j]) || ((S.set && S.set.tgl_input) || {})[j] || S.today || todayLocal();
+  // tanggal yang ditampilkan: di halaman rekap admin bisa melihat tanggal lain tanpa mengubah tanggal utama
+  const viewTgl = () => (/^rk/.test(S.view) && S.rkTgl) || tglFor(jen());
   const fmtT = t => { const [y, m, d] = t.split("-"); return new Date(+y, m - 1, +d).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
   const fmtS = t => { const [y, m, d] = String(t).split("-"); return d ? `${+d}/${+m}/${y.slice(2)}` : t; };
   const jam = () => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
@@ -104,7 +106,7 @@
     S.initAt = Date.now();
     S.master = j.master; S.set = j.set || {}; S.note = j.note || "";
     S.today = j.today || todayLocal();
-    S.tgl = tglFor(jen());
+    S.tgl = viewTgl();
     if (!S.insList) fetch("instansi.json").then(r => r.json()).then(L => { S.insList = L; }).catch(() => {});
   }
   const RING = /^\[Ringkasan (\d+) debitur\] ?/;
@@ -164,7 +166,7 @@
   function route() {
     const h = location.hash.replace("#", "");
     if (h === "keluar") { logout(); return; }
-    flush(); S.route = h; S.seq = (S.seq || 0) + 1; if (!/^(rm|mt)-in[RP]$/.test(h)) S.ovr = {}; msgbar(""); drawNav(); window.scrollTo(0, 0);
+    flush(); S.route = h; S.seq = (S.seq || 0) + 1; if (!/^(rm|mt)-in[RP]$/.test(h)) S.ovr = {}; if (!/^(rm|mt)-rk[RP]$/.test(h)) S.rkTgl = ""; msgbar(""); drawNav(); window.scrollTo(0, 0);
     if (!h) return viewHome();
     if (h === "login") return viewLogin();
     if (/^(adm|db-(rm|mt)-[RP]|kelola|atur|brispot|absen)$/.test(h)) { if (!isAdmin()) { location.hash = "login"; return; } return h === "adm" ? viewAdmHub() : h === "brispot" ? viewBrispot() : h === "absen" ? viewAbsen() : h === "kelola" ? viewKelola() : h === "atur" ? viewAtur() : viewDb(h.slice(3, 5), h.slice(6)); }
@@ -258,13 +260,13 @@
     document.title = VIEWS[S.view] + " · " + N.t;
     const seq = S.seq;   // bila menu lain sudah diklik, hasil yang terlambat tidak boleh menimpa halaman
     const draw = () => { if (S.view.startsWith("in")) viewInput(); else if (S.view === "gagal") viewGagal(); else viewRekap(); };
-    const setDate = () => { S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); };
+    const setDate = () => { S.tgl = viewTgl(); $("#tgl").value = tglFor(jen()); $("#sub").textContent = fmtT(S.tgl); };
     // data yang sudah pernah dimuat ditampilkan langsung; versi terbaru diambil di belakang layar
-    const cached = !!(S.master && S.rows[S.seg + "|" + tglFor(jen())]);
+    const cached = !!(S.master && S.rows[S.seg + "|" + viewTgl()]);
     if (cached) { setDate(); msgbar(S.note); draw(); }
     else $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
     const sig = () => JSON.stringify([S.tgl, S.master && S.master[S.seg], S.rows[S.seg + "|" + S.tgl]]), before = cached ? sig() : "";
-    try { await ensureInit(); if (seq !== S.seq) return; if (!cached || tglFor(jen()) !== S.tgl) setDate(); await loadRows(); if (seq !== S.seq) return; msgbar(S.note); }
+    try { await ensureInit(); if (seq !== S.seq) return; if (!cached || viewTgl() !== S.tgl) setDate(); await loadRows(); if (seq !== S.seq) return; msgbar(S.note); }
     catch (e) { if (seq !== S.seq) return; msgbar(e.message); if (!cached) $("#content").innerHTML = ""; return; }
     if (!cached) return draw();
     // jangan menimpa isian yang sedang diketik / belum tersimpan
@@ -608,19 +610,29 @@
     }
     toast(`Database ${rows.length} ${SEGN[S.seg].o} disalin — tempel di Excel.`, 4000);
   }
+  let rkT = 0;
   function viewRekap() {
     const A = rekapData(), st = stats(A), isR = S.view === "rkR", N = SEGN[S.seg];
     const k = [["OS nett", "Rp " + nf.format(st.t.o) + " jt", 1], ["Debitur", n0.format(st.t.d)]];
     if (isR) k.push(["Rencana", "Rp " + nf.format(st.t.x2) + " jt"], ["Gap thd rencana", "Rp " + nf.format(st.t.o - st.t.x2) + " jt"]);
     else k.push(["Guidance", "Rp " + nf.format(st.t.gd) + " jt"], ["Gap thd guidance", "Rp " + nf.format(st.t.o - st.t.gd) + " jt"]);
     k.push(["Sudah mengisi", `${st.map.sudah} / ${st.map.jumlah} ${N.o}`]);
-    $("#content").innerHTML = `<div class="sec"><div class="kpis">${k.map(([l, v, h]) => `<div class="kpi ${h ? "hl" : ""}"><small>${l}</small><b>${esc(v)}</b></div>`).join("")}</div>
+    const utama = tglFor(isR ? "R" : "P");
+    $("#content").innerHTML = `<div class="sec"><div class="rkdate"><label>Tanggal rekap <input type="date" id="rkTgl" min="2020-01-01" value="${esc(S.tgl)}"></label>${
+      S.tgl !== utama ? '<button class="pill" id="rkNow" type="button">Kembali ke tanggal utama</button>' : ""}<span>Hanya untuk melihat, tanggal utama (${esc(fmtS(utama))}) tidak berubah.</span></div><div class="kpis">${k.map(([l, v, h]) => `<div class="kpi ${h ? "hl" : ""}"><small>${l}</small><b>${esc(v)}</b></div>`).join("")}</div>
         <div class="acts"><button class="pill pri" id="share" type="button"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20z"/></svg>Bagikan ke WhatsApp</button>
         <button class="pill" id="jpg" type="button"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Unduh JPG</button>
         <button class="pill" id="copy" type="button">Salin caption</button>${isAdmin() ? '<button class="pill" id="copyDb" type="button">Copy database</button>' : ""}<a class="pill" id="waLink" hidden target="_blank" rel="noopener">Buka WhatsApp</a></div>
         <label class="fld">Caption <span>${isAdmin() ? "(admin: bisa diedit sebelum dibagikan)" : ""}</span><textarea id="cap" rows="5" ${isAdmin() ? "" : "readonly"}></textarea></label></div>
       <div class="sec"><div class="scroll">${tableHTML(A)}</div><p class="note">Satuan Rp juta. ${isR ? "Diurutkan dari total OS realisasi terbesar. Gap = realisasi − rencana realisasi tanggal yang sama." : "Diurutkan dari total OS rencana terbesar. Gap = rencana − guidance."}</p></div>`;
     $("#cap").value = fillCap(capTpl(), st.map);
+    const pickDate = v => { S.rkTgl = v === utama ? "" : v; S.capEdited = false; S.seq++; viewSeg(); };
+    $("#rkTgl").onchange = e => {
+      const v = e.target.value;
+      clearTimeout(rkT);
+      if (v >= "2020-01-01") rkT = setTimeout(() => { if (e.target.isConnected) pickDate(v); }, 700);   // tunggu selesai diketik
+    };
+    if ($("#rkNow")) $("#rkNow").onclick = () => pickDate(utama);
     $("#cap").oninput = () => (S.capEdited = true);
     $("#copy").onclick = async () => { try { await navigator.clipboard.writeText($("#cap").value); toast("Caption disalin."); } catch { $("#cap").select(); toast("Tekan lama lalu Salin."); } };
     if (isAdmin()) $("#copyDb").onclick = () => copyDb(A);
