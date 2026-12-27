@@ -5,13 +5,13 @@
   const now = new Date(), M = now.getMonth(), D = now.getDate();
   if (!(M === 11 || (M === 0 && D <= 15))) return;
   const YEAR = M === 11 ? now.getFullYear() + 1 : now.getFullYear();
-  const root = document.documentElement, KEY = "rr.season";
+  const root = document.documentElement, KEY = "rr.anim";
   const get = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
   const set = v => { try { localStorage.setItem(KEY, v); } catch (e) { /* abaikan */ } };
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = s => document.querySelector(s);
   const rnd = (a, b) => a + Math.random() * (b - a);
-  let on = get() !== "off";
+  let on = get() === "on";   // animasi mati secara bawaan supaya ringan; hiasan diam tetap tampil
 
   /* ---------- hiasan (SVG) ---------- */
   const svg = (vb, body, cls) => `<svg class="${cls}" viewBox="${vb}" aria-hidden="true">${body}</svg>`;
@@ -41,7 +41,7 @@
 
   // hiasan di bilah atas, kartu judul, dan logo
   const greet = document.createElement("button");
-  greet.type = "button"; greet.className = "ny"; greet.title = "Klik untuk kembang api";
+  greet.type = "button"; greet.className = "ny";
   greet.innerHTML = `<span class="ny-t">Selamat Natal &amp; Tahun Baru</span> <b>${YEAR}</b>`;
   $("#crumb").after(greet);
   const lights = document.createElement("span"); lights.className = "xm lights"; lights.setAttribute("aria-hidden", "true");
@@ -220,6 +220,7 @@
     });
   }
   greet.addEventListener("click", () => {
+    if (!on) return;
     for (let i = 0; i < 6; i++) setTimeout(() => burst(rnd(W * .15, W * .85), rnd(90, H * .45), 46), i * 220);
   });
 
@@ -249,9 +250,11 @@
   }
 
   function apply() {
-    root.classList.toggle("xmas", on);
+    root.classList.add("xmas");
+    root.classList.toggle("anim", on);
+    greet.title = on ? "Klik untuk kembang api" : "";
     btn.setAttribute("aria-pressed", on);
-    btn.title = on ? "Matikan efek salju & hiasan" : "Nyalakan efek salju & hiasan";
+    btn.title = on ? "Matikan animasi salju" : "Nyalakan animasi salju (lebih berat)";
     btn.setAttribute("aria-label", btn.title);
     cancelAnimationFrame(raf); raf = 0;
     if (on) { findBoxes(); raf = requestAnimationFrame(frame); }

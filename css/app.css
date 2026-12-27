@@ -451,7 +451,8 @@ dialog{border-radius:18px}
 .pile{position:absolute;pointer-events:none;z-index:20}
 .ny,.xm,.xm-hat{display:none}
 #seasonBtn[aria-pressed=false]{opacity:.5}
-html:not(.xmas) #snowCv,html:not(.xmas) #snowLayer,html:not(.xmas) .pile{display:none}
+html:not(.anim) #snowCv,html:not(.anim) #snowLayer,html:not(.anim) .pile{display:none}
+html:not(.anim) .lights i,html:not(.anim) .xm-bell{animation:none}
 .mini{position:absolute;left:0;bottom:2px;width:42px;height:52px;transition:opacity .3s}
 .mini svg{width:100%;height:100%;stroke:none;fill:initial;overflow:visible;filter:drop-shadow(0 2px 3px rgba(20,60,110,.3))}
 .mini.dim{opacity:.15}
@@ -507,14 +508,20 @@ html:not(.xmas) #snowCv,html:not(.xmas) #snowLayer,html:not(.xmas) .pile{display
 .jsw .jst:empty{display:none}
 .jsw .jst.ya{background:var(--goodbg);color:var(--good)}
 .jsw .jst.tdk{background:var(--warnbg);color:var(--warn)}
-.jsw a.jP{border-color:#d97706}.jsw a.jR{border-color:#0f8a4b}
-.jsw a.on{color:#fff}
-.jsw a.on.jP{background:#b45309;border-color:#b45309}.jsw a.on.jR{background:#0b7a41;border-color:#0b7a41}
+/* warna mengikuti status: merah = belum diisi, hijau = sudah diisi */
+.jsw a.tdk{border-color:#c62828;background:#fdecec;color:#7f1d1d}
+.jsw a.ya{border-color:#0b7a41;background:#dcf3e6;color:#064e2a}
+.jsw a.tdk .jg,.jsw a.ya .jg{color:inherit}
+.jsw a.on{border-color:var(--blue);box-shadow:0 0 0 3px var(--hl)}
+.jsw a.on.tdk{color:#fff;background:#c62828;border-color:#c62828}
+.jsw a.on.ya{color:#fff;background:#0b7a41;border-color:#0b7a41}
+.jsw a.tdk .jst.tdk{background:#c62828;color:#fff}
+.jsw a.ya .jst.ya{background:#0b7a41;color:#fff}
 .jsw a.on .jg{color:#fff}
-.jsw a.on .jst.ya,.jsw a.on .jst.tdk{background:#fff;color:#111827}
+.jsw a.on.tdk .jst,.jsw a.on.ya .jst{background:#fff;color:#111827}
 .sec#formSec>.sech:first-child h2 small{display:block;font-size:13px;font-weight:600}
-.sec#formSec.jP>.sech:first-child{background:#b45309}
-.sec#formSec.jR>.sech:first-child{background:#0b7a41}
+.sec#formSec.tdk>.sech:first-child{background:#c62828}
+.sec#formSec.ya>.sech:first-child{background:#0b7a41}
 .sec#stSec.tutup>.sech:first-child{margin-bottom:-18px;border-radius:18px}
 /* pilih nama: kotak ketik + daftar, di sampingnya filter Kanca / Unit */
 .sec.pick.whopick{grid-template-columns:minmax(0,1fr);position:relative;z-index:15;align-items:start}
@@ -535,3 +542,9 @@ html:not(.xmas) #snowCv,html:not(.xmas) #snowLayer,html:not(.xmas) .pile{display
 .cbl button[aria-selected=true]{background:var(--hl)}
 .pick input.need{outline:3px solid #f5b301;outline-offset:2px;animation:needp 1.2s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.pick input.need{animation:none}}
+
+/* mode gelap: logo dibuat putih semua supaya kontras */
+:root[data-theme=dark] .logo-full,:root[data-theme=dark] .logo-mark,:root[data-theme=dark] .tlogo img{filter:brightness(0) invert(1)}
+/* efek kabur di menu bawah berat saat digulir di HP */
+.bnav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--side)!important}
+:root[data-theme=dark] .brand,:root[data-theme=dark] .tlogo{background:var(--side)}
