@@ -99,13 +99,13 @@
   async function ensureInit(force) {
     if (S.master && !force && Date.now() - (S.initAt || 0) < FRESH) return;
     let j;
-    try { j = await api("init"); }
+    try { j = await (S.initP && !force ? S.initP : (S.initP = api("init").finally(() => (S.initP = null)))); }
     catch (e) { if (S.master && !force) return; throw e; }   // sedang offline: pakai data yang sudah ada
     S.initAt = Date.now();
     S.master = j.master; S.set = j.set || {}; S.note = j.note || "";
     S.today = j.today || todayLocal();
     S.tgl = tglFor(jen());
-    if (!$("#insL").options.length) fetch("instansi.json").then(r => r.json()).then(L => { $("#insL").innerHTML = L.map(x => `<option value="${esc(x)}">`).join(""); }).catch(() => {});
+    if (!S.insList) fetch("instansi.json").then(r => r.json()).then(L => { S.insList = L; }).catch(() => {});
   }
   const RING = /^\[Ringkasan (\d+) debitur\] ?/;
   const jmlOf = r => { const m = RING.exec(r.n || ""); return m ? +m[1] : 1; };           // baris dari server
@@ -174,6 +174,7 @@
     S.seg = seg; S.view = VIEWS[v] ? v : "inR"; viewSeg();
   }
   window.addEventListener("hashchange", route);
+  if (ls.get("rr.kode")) setTimeout(() => ensureInit().catch(() => {}), 0);   // data awal disiapkan sejak beranda
   // tanggal yang dipilih admin di header disimpan ke server dan berlaku untuk semua pengguna
   let dt = 0;
   $("#tgl").onchange = e => {
@@ -255,11 +256,20 @@
     const N = SEGN[S.seg], tabs = viewKeys().map(v => `<a href="#${S.seg}-${v}" class="${v === S.view ? "on" : ""}">${VIEWS[v]}</a>`).join("");
     hero({ kicker: N.t, h1: VIEWS[S.view], sub: S.tgl ? fmtT(S.tgl) : "", tabs, date: true });
     document.title = VIEWS[S.view] + " · " + N.t;
-    $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
     const seq = S.seq;   // bila menu lain sudah diklik, hasil yang terlambat tidak boleh menimpa halaman
-    try { await ensureInit(); if (seq !== S.seq) return; S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); await loadRows(); if (seq !== S.seq) return; msgbar(S.note); }
-    catch (e) { if (seq !== S.seq) return; msgbar(e.message); $("#content").innerHTML = ""; return; }
-    if (S.view.startsWith("in")) viewInput(); else if (S.view === "gagal") viewGagal(); else viewRekap();
+    const draw = () => { if (S.view.startsWith("in")) viewInput(); else if (S.view === "gagal") viewGagal(); else viewRekap(); };
+    const setDate = () => { S.tgl = tglFor(jen()); $("#tgl").value = S.tgl; $("#sub").textContent = fmtT(S.tgl); };
+    // data yang sudah pernah dimuat ditampilkan langsung; versi terbaru diambil di belakang layar
+    const cached = !!(S.master && S.rows[S.seg + "|" + tglFor(jen())]);
+    if (cached) { setDate(); msgbar(S.note); draw(); }
+    else $("#content").innerHTML = `<div class="sec"><p class="note">Memuat…</p></div>`;
+    const sig = () => JSON.stringify([S.tgl, S.master && S.master[S.seg], S.rows[S.seg + "|" + S.tgl]]), before = cached ? sig() : "";
+    try { await ensureInit(); if (seq !== S.seq) return; if (!cached || tglFor(jen()) !== S.tgl) setDate(); await loadRows(); if (seq !== S.seq) return; msgbar(S.note); }
+    catch (e) { if (seq !== S.seq) return; msgbar(e.message); if (!cached) $("#content").innerHTML = ""; return; }
+    if (!cached) return draw();
+    // jangan menimpa isian yang sedang diketik / belum tersimpan
+    const a = document.activeElement, busy = S.dirty || AS.busy || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && $("#content").contains(a));
+    if (sig() !== before && !(S.view.startsWith("in") && busy)) { const y = scrollY; draw(); scrollTo(0, y); }
   }
 
   /* ---------- input (tersimpan otomatis) ---------- */
@@ -275,7 +285,7 @@
     const mt = S.seg === "mt", j = curJ(), o = SEGN[S.seg].o;
     const msf = (k, label) => `<div class="msw">${label}<details class="ms" data-pf="${k}"><summary><b>Semua</b></summary><div class="mspop"><input type="search" class="msq" placeholder="cari" aria-label="Cari ${label}"><button type="button" class="pill sm" data-clear>Kosongkan (semua)</button><div class="mslist"></div></div></details></div>`;
     $("#content").innerHTML = `
-      <nav class="jsw" id="jsw" aria-label="Pilih yang akan diisi">${["P", "R"].map(x => `<a href="#${S.seg}-${JENIS[x].v}" class="j${x}${x === j ? " on" : ""}" ${x === j ? 'aria-current="page"' : ""}>
+      <nav class="jsw" id="jsw" aria-label="Pilih yang akan diisi">${["R", "P"].map(x => `<a href="#${S.seg}-${JENIS[x].v}" class="j${x}${x === j ? " on" : ""}" ${x === j ? 'aria-current="page"' : ""}>
         <span class="jt">Isi ${JENIS[x].t}</span><span class="jd">${JENIS[x].d}</span><span class="jg">${esc(fmtT(tglFor(x)))}</span>
         <span class="jf"><span class="jon">${x === j ? "✓ Sedang Anda isi" : "Klik untuk mengisi"}</span><span class="jst" data-jst="${x}"></span></span></a>`).join("")}</nav>
       <div class="sec pick whopick${mt ? " mt" : ""}">
@@ -361,15 +371,16 @@
   }
   // status kedua jenis untuk orang yang dipilih, tampil di kartu pilihan
   async function jenisStatus() {
-    for (const j of ["P", "R"]) {
+    for (const j of ["R", "P"]) {
       const el = $(`[data-jst="${j}"]`), who = S.who, seg = S.seg; if (!el) return;
-      el.textContent = ""; el.className = "jst";
+      const paint = st => [el.closest("a"), j === curJ() ? $("#formSec") : null].forEach(x => { if (x) { x.classList.toggle("ya", st === "ya"); x.classList.toggle("tdk", st === "tdk"); } });
+      el.textContent = ""; el.className = "jst"; paint("");
       if (!who) continue;
       const tgl = tglFor(j);
       if (!S.rows[seg + "|" + tgl]) { try { await loadRows(false, tgl); } catch { continue; } }
       if (who !== S.who || seg !== S.seg || !el.isConnected) return;
       const e = (S.rows[seg + "|" + tgl] || {})[j + "|" + who];
-      el.textContent = !e ? "Belum diisi" : e.nihil ? "Sudah diisi (Nihil)" : "Sudah diisi"; el.className = "jst " + (e ? "ya" : "tdk");
+      el.textContent = !e ? "Belum diisi" : e.nihil ? "Sudah diisi (Nihil)" : "Sudah diisi"; el.className = "jst " + (e ? "ya" : "tdk"); paint(e ? "ya" : "tdk");
     }
   }
   function whoInfo() {
@@ -458,7 +469,15 @@
   }
   // sebelum pindah orang/tanggal/halaman: simpan yang tertunda sekarang juga
   function flush() { if (AS.t && S.dirty && document.getElementById("svst")) { clearTimeout(AS.t); AS.t = 0; autoSave(); } }
+  // saran instansi diisi sesuai ketikan supaya HP tidak berat memuat ribuan pilihan
+  function suggestIns(q) {
+    const w = q.trim().toLowerCase(), L = [];
+    if (w.length >= 2) for (const x of S.insList || []) { if (x.toLowerCase().includes(w)) { L.push(x); if (L.length === 30) break; } }
+    $("#insL").innerHTML = L.map(x => `<option value="${esc(x)}">`).join("");
+  }
   function bindInput() {
+    $("#debs").addEventListener("focusin", e => { if (e.target.dataset.f === "ins") suggestIns(e.target.value); });
+    $("#debs").addEventListener("input", e => { if (e.target.dataset.f === "ins") suggestIns(e.target.value); });
     $("#debs").addEventListener("input", e => { const f = e.target.dataset.f; if (!f) return; S.draft.rows[+e.target.closest(".deb").dataset.i][f] = e.target.value; sumDraft(); changed(e.target.tagName === "SELECT"); });
     $("#debs").addEventListener("click", e => {   // ringkasan 7 debitur -> 7 baris rincian (OS dibagi rata, bisa diubah)
       const b = e.target.closest("[data-split]"); if (!b) return;
@@ -468,7 +487,7 @@
     });
     $("#debs").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; S.draft.rows.splice(+b.dataset.del, 1); if (!S.draft.rows.length) S.draft.rows.push(blank()); drawDraft(); changed(true); });
     $("#add").onclick = () => { S.draft.rows.push(blank()); drawDraft(); const x = $$("#debs input[data-f=n]"); x[x.length - 1].focus(); };
-    $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
+    $("#nihil").onchange = e => { S.draft.nihil = e.target.checked; if (!e.target.checked && !S.draft.rows.length) S.draft.rows.push(blank()); drawDraft(); changed(true); if (e.target.checked) $("#ket").focus(); };
     $("#ket").oninput = e => { S.draft.ket = e.target.value; changed(); };
   }
   // tabel status pengisian: semua kolom bisa diurutkan dan difilter
