@@ -517,7 +517,7 @@ html:not(.anim) .lights i,html:not(.anim) .xm-bell{animation:none}
 .jsw a.on.ya{color:#fff;background:#0b7a41;border-color:#0b7a41}
 .jsw a.tdk .jst.tdk{background:#c62828;color:#fff}
 .jsw a.ya .jst.ya{background:#0b7a41;color:#fff}
-.jsw a.on .jg{color:#fff}
+.jsw a.on.tdk .jg,.jsw a.on.ya .jg{color:#fff}
 .jsw a.on.tdk .jst,.jsw a.on.ya .jst{background:#fff;color:#111827}
 .sec#formSec>.sech:first-child h2 small{display:block;font-size:13px;font-weight:600}
 .sec#formSec.tdk>.sech:first-child{background:#c62828}
@@ -554,3 +554,7 @@ html:not(.anim) .lights i,html:not(.anim) .xm-bell{animation:none}
 .rkdate label{display:flex;gap:10px;align-items:center;font-weight:700;white-space:nowrap}
 .rkdate input{min-height:40px;padding:6px 10px;border:1px solid var(--inpb);border-radius:10px;background:var(--inp);color:var(--ink);font:inherit}
 .rkdate span{font-size:13px;color:var(--mut)}
+
+/* tombol musik Natal */
+#soundBtn[aria-pressed=false]{opacity:.5}
+@media (max-width:860px){#soundBtn{position:absolute;right:50px;top:calc(100% - 4px);z-index:5;width:34px;height:34px;background:var(--blue)}.xmas .bread{padding-right:92px}}
