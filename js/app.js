@@ -926,12 +926,19 @@
       return c.length === 1 ? c[0] : null;
     };
   }
+  // sumber rekap: "modifikasi" (bawaan) mengikuti isian Y/N dan OS yang diubah; "mentah" persis dari CSV
+  const brRaw = () => ls.get("rr.brsrc") === "raw";
+  function brRow(r) {   // null = tidak dihitung
+    if (brRaw()) return { ...r, os: r.os0 };
+    if ((bsState().fill[r.ref] || {}).jadi === "N") return null;
+    return r.os !== r.os0 && r.remarks !== "PENCAIRAN SUKSES" ? { ...r, pl: r.os } : r;   // OS yang diubah menggantikan plafon Warm/Hot
+  }
   function brCompute(seg, gr, tgl, plan) {
     const people = S.master[seg].filter(p => p.a !== false), st = S.set || {}, pp = st.guidance_person || {}, dd = st.guidance_default || { rm: 315, mt: 200 };
     const acc = {}, find = bsFinder(people);
     people.forEach(p => { const a = brZero(), pl = plan[p.id] || { d: 0, o: 0 }; a.pd = pl.d; a.po = pl.o; a.gd = pp[p.id] != null && pp[p.id] !== "" ? +pp[p.id] : +dd[seg] || 0; acc[p.id] = a; });
     const un = brZero(), unNames = new Set(), segL = seg === "rm" ? "Ritel" : "Mikro";
-    B_rows().filter(r => r.seg === segL).forEach(r => { const p = find(r.rm); if (brAdd(p ? acc[p.id] : un, r, tgl) && !p) unNames.add(r.rm); });
+    B_rows().filter(r => r.seg === segL).forEach(r => { const x = brRow(r), p = x && find(r.rm); if (x && brAdd(p ? acc[p.id] : un, x, tgl) && !p) unNames.add(r.rm); });
     const sum = (t, a) => { BR_KEYS.forEach(k => (t[k] += a[k])); return t; };
     let rows;
     if (gr === "rm" || gr === "mt") rows = people.map(p => ({ k: p.k, u: p.u, n: p.n, ...acc[p.id] }));
@@ -980,7 +987,10 @@
     const d = brCompute(seg, gr, B.tgl, plan);
     host.innerHTML = brFrame(seg, gr, d, B.tgl);
     if (!B.capEdited) $("#brCap").value = brCaption(seg, gr);
-    $("#brNote").textContent = `Satuan Rp juta. Rencana = Net OS dari input situs tanggal ${fmtD(B.tgl)}. Warm/Hot Leads = plafon. Pencairan Sukses: hanya yang tanggal pencairannya ${fmtD(B.tgl)} (Plaf. dan Net OS; OS yang diedit ikut Net). Gap Hot Leads = total Hot (plafon) − guidance; Gap Rencana = Net Sukses − Rencana.`
+    const seen = B.rows.filter(r => r.seg === (seg === "rm" ? "Ritel" : "Mikro"));
+    $("#brNote").textContent = `Satuan Rp juta. Rencana = Net OS dari input situs tanggal ${fmtD(B.tgl)}. Warm/Hot Leads = plafon. Pencairan Sukses: hanya yang tanggal pencairannya ${fmtD(B.tgl)} (Plaf. dan Net OS). Gap Hot Leads = total Hot (plafon) − guidance; Gap Rencana = Net Sukses − Rencana.`
+      + (brRaw() ? " Sumber: data mentah CSV; isian Jadi Realisasi dan OS yang diubah diabaikan."
+        : ` Sumber: data modifikasi; ${n0.format(seen.filter(r => (B.fill[r.ref] || {}).jadi === "N").length)} debitur bertanda N tidak dihitung, ${n0.format(seen.filter(r => r.os !== r.os0).length)} debitur memakai OS yang diubah (juga menggantikan plafon Warm/Hot).`)
       + (d.un ? ` Tidak terpetakan: pemrakarsa di CSV yang tidak ada di daftar aktif (${d.unNames.join(", ")}).` : "");
   }
   const BR_GR = { rm: "RM", kc: "Kanca", mt: "Mantri", unit: "Unit" };
@@ -988,7 +998,7 @@
     const n = new Date(), tg = n.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }), jm = n.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
     return `Berikut disampaikan Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} posisi ${tg} Brispot (Update ${jm} WIB). Terima Kasih`;
   }
-  const brFrame = (seg, gr, d, tgl) => `<div class="xp brx"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta</p>${brHTML(seg, gr, d, tgl)}</div>`;
+  const brFrame = (seg, gr, d, tgl) => `<div class="xp brx"><div class="bar"></div><h1>Rekap Leads Brispot Briguna ${seg === "rm" ? "Ritel" : "Mikro"} per ${BR_GR[gr]} · RO Medan</h1><p>Posisi tanggal: ${esc(fmtT(todayLocal()))} · Pukul: ${esc(jam())} WIB · satuan Rp juta · ${brRaw() ? "data mentah CSV" : "data modifikasi"}</p>${brHTML(seg, gr, d, tgl)}</div>`;
   async function brMakeJpg() {
     const B = bsState(), [seg, gr] = B.mode.split("-");
     if (!B.rows.length || !B.plan) throw new Error("Tabel belum siap.");
@@ -1077,7 +1087,7 @@
         <label>Cari<input type="search" id="bsQ" value="${esc(B.f.q)}" placeholder="debitur, nama, unit, REFNO"></label></div>
         <div class="acts"><button class="pill pri" type="button" id="bsXls">Unduh Excel</button><button class="pill" type="button" id="bsToPlan">Jadikan Rencana Realisasi</button></div><div class="bsplan" id="bsPlanBox" hidden></div></div></div>
       <div class="sec" id="bsNom2"><details class="bscols"><summary>Tampilkan / sembunyikan kolom</summary><div id="bsCols">${BS_COLS.filter(([c]) => c !== "nama").map(([c, l]) => `<label><input type="checkbox" value="${c}" ${B.hide.includes(c) ? "" : "checked"}>${l}</label>`).join("")}</div></details><div class="scroll" id="bsT"></div></div>
-      <div class="sec" id="bsRek" hidden><div class="filters"><label>Tanggal rencana &amp; pencairan<input type="date" id="brTgl"></label></div>
+      <div class="sec" id="bsRek" hidden><div class="acts" id="brSrc"><button type="button" class="pill" data-src="mod">Pakai data modifikasi</button><button type="button" class="pill" data-src="raw">Pakai data mentah</button></div><div class="filters"><label>Tanggal rencana &amp; pencairan<input type="date" id="brTgl"></label></div>
         <div class="acts"><button class="pill pri" type="button" id="brShare"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20z"/></svg>Bagikan ke WhatsApp</button><button class="pill" type="button" id="brJpg">Unduh JPG</button><button class="pill" type="button" id="brCopy">Salin caption</button><a class="pill" id="brWa" hidden target="_blank" rel="noopener">Buka WhatsApp</a></div>
         <label class="fld">Caption <span>(bisa diedit sebelum dibagikan)</span><textarea id="brCap" rows="3"></textarea></label><p class="note" id="brNote"></p><div class="scroll" id="brT"></div></div>`;
     const set = (k, v) => { B.f[k] = v; B.lim = 200; bsDraw(); };
@@ -1096,6 +1106,9 @@
     $(".bsmode").onclick = e => { const b = e.target.closest("[data-mode]"); if (b) { B.mode = b.dataset.mode; bsShowMode(); } };
     $("#brTgl").onchange = e => { if (e.target.value && e.target.value >= "2020-01-01") { B.tgl = e.target.value; bsRekap(); } };
     $("#brJpg").onclick = () => busy($("#brJpg"), brJpg);
+    const paintSrc = () => document.querySelectorAll("#brSrc [data-src]").forEach(b => { const on = (b.dataset.src === "raw") === brRaw(); b.classList.toggle("pri", on); b.setAttribute("aria-pressed", String(on)); });
+    $("#brSrc").onclick = e => { const b = e.target.closest("[data-src]"); if (b) { ls.set("rr.brsrc", b.dataset.src === "raw" ? "raw" : null); paintSrc(); bsRekap(); } };
+    paintSrc();
     $("#brShare").onclick = () => busy($("#brShare"), brShare);
     $("#brCap").oninput = () => (B.capEdited = true);
     $("#brCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#brCap").value); toast("Caption disalin."); } catch { $("#brCap").select(); toast("Tekan lama lalu Salin."); } };
